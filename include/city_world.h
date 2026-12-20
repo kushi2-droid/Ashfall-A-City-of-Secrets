@@ -3,16 +3,17 @@
 
 #include "ashfall_types.h"
 #include "core_engine.h"
+#include "city_layout_gen.h"
 
-/* Canon Stage 6 world geometry: 12 x 9 chunks of 16x16 tiles (192x144 tiles = 1536x1152 px) */
-#define AF_CITY_CHUNK_TILES    16
+/* Canon Stage 1 generated world geometry: 48 x 36 chunks of 16x16 tiles (768x576 tiles = 6144x4608 px) */
+#define AF_CITY_CHUNK_TILES    AF_GEN_CHUNK_TILES
 #define AF_CITY_CHUNK_PX       (AF_CITY_CHUNK_TILES * AF_TILE_SIZE) /* 128 px */
-#define AF_CITY_CHUNKS_X       12
-#define AF_CITY_CHUNKS_Y       9
-#define AF_CITY_TILES_W        (AF_CITY_CHUNKS_X * AF_CITY_CHUNK_TILES) /* 192 */
-#define AF_CITY_TILES_H        (AF_CITY_CHUNKS_Y * AF_CITY_CHUNK_TILES) /* 144 */
-#define AF_CITY_WORLD_W        (AF_CITY_TILES_W * AF_TILE_SIZE)         /* 1536 px */
-#define AF_CITY_WORLD_H        (AF_CITY_TILES_H * AF_TILE_SIZE)         /* 1152 px */
+#define AF_CITY_CHUNKS_X       AF_GEN_CHUNKS_X
+#define AF_CITY_CHUNKS_Y       AF_GEN_CHUNKS_Y
+#define AF_CITY_TILES_W        (AF_CITY_CHUNKS_X * AF_CITY_CHUNK_TILES) /* 768 */
+#define AF_CITY_TILES_H        (AF_CITY_CHUNKS_Y * AF_CITY_CHUNK_TILES) /* 576 */
+#define AF_CITY_WORLD_W        (AF_CITY_TILES_W * AF_TILE_SIZE)         /* 6144 px */
+#define AF_CITY_WORLD_H        (AF_CITY_TILES_H * AF_TILE_SIZE)         /* 4608 px */
 
 /* VRAM 32x32 screenblock ring & 3x3 unpacked ROM-chunk active window */
 #define AF_VRAM_RING_TILES     32
@@ -22,12 +23,13 @@
 #define AF_RING_CACHE_CHUNKS_Y 3
 #define AF_RING_MAX_WRITES     (AF_RING_WIN_W * AF_RING_WIN_H)
 
-/* Downtown Central Plaza spawn (centered on walkable clear intersection) */
-#define AF_CITY_SPAWN_PX       (6 * AF_CITY_CHUNK_PX + 56) /* 824 */
-#define AF_CITY_SPAWN_PY       (4 * AF_CITY_CHUNK_PX + 58) /* 570 */
+/* Downtown Central Plaza spawn (centered on clear RD-02/RD-03/RD-07/RD-09 hub) */
+#define AF_CITY_SPAWN_PX       AF_GEN_SPAWN_PX
+#define AF_CITY_SPAWN_PY       AF_GEN_SPAWN_PY
+#define AF_CITY_SPAWN_YAW      AF_GEN_SPAWN_YAW
 
-#define AF_CITY_ROAD_COUNT     9
-#define AF_CITY_LANDMARK_COUNT 20
+#define AF_CITY_ROAD_COUNT     AF_GEN_ROAD_COUNT
+#define AF_CITY_LANDMARK_COUNT AF_GEN_LANDMARK_COUNT
 
 /* Matches indices 0..15 of assets/placeholders/tileset_city_districts_tiles.png */
 typedef enum {
@@ -62,10 +64,12 @@ typedef struct {
     af_district_t  from;
     af_district_t  to;
     const char    *road_class;
+    uint8_t        width_tiles;
     uint8_t        from_cx;
     uint8_t        from_cy;
     uint8_t        to_cx;
     uint8_t        to_cy;
+    uint16_t       chunk_len;
 } af_road_def_t;
 
 typedef struct {
@@ -114,9 +118,11 @@ const char   *af_district_short_code(af_district_t district);
 uint8_t       af_city_district_pal_bank(af_district_t district);
 
 /* Tiles, ROM chunks, and collision */
-bool    af_city_tile_is_solid(uint8_t tile);
-bool    af_city_unpack_chunk(int32_t cx, int32_t cy, uint8_t out_tiles[AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES]);
-uint8_t af_city_tile_at(int32_t tx, int32_t ty);
+bool           af_city_tile_is_solid(uint8_t tile);
+bool           af_city_unpack_chunk(int32_t cx, int32_t cy, uint8_t out_tiles[AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES]);
+const uint8_t *af_city_cached_chunk(int32_t cx, int32_t cy);
+void           af_city_prewarm_cache(void);
+uint8_t        af_city_tile_at(int32_t tx, int32_t ty);
 
 /* 16x16 ROM chunk -> 32x32 VRAM screenblock ring streaming */
 bool    af_chunk_ring_init(af_chunk_ring_t *ring);
@@ -136,6 +142,13 @@ bool    af_chunk_ring_is_solid_cb(const void *ctx, int32_t tx, int32_t ty);
 uint16_t             af_city_road_count(void);
 const af_road_def_t *af_city_road_get(uint16_t idx);
 const af_road_def_t *af_city_road_at_chunk(int32_t cx, int32_t cy);
+bool                 af_city_chunk_is_road(int32_t cx, int32_t cy);
+bool                 af_city_chunk_is_major_road(int32_t cx, int32_t cy);
+bool                 af_city_chunk_is_water(int32_t cx, int32_t cy);
+uint8_t              af_city_chunk_open_edges(int32_t cx, int32_t cy);
+uint8_t              af_city_chunk_road_class(int32_t cx, int32_t cy, bool is_ew);
+uint8_t              af_city_chunk_road_half_span(int32_t cx, int32_t cy, bool is_ew, uint8_t *out_lo, uint8_t *out_hi);
+uint8_t              af_city_chunk_landmark_id(int32_t cx, int32_t cy);
 
 uint16_t             af_city_landmark_count(void);
 const af_landmark_t *af_city_landmark_get(uint16_t idx);

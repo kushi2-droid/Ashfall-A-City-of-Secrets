@@ -1,0 +1,537 @@
+{
+  "meta": {
+    "version": "ashfall-stage1-v1",
+    "chunk_tiles": 16,
+    "tile_px": 8,
+    "chunk_px": 128,
+    "grid_chunks_x": 48,
+    "grid_chunks_y": 36,
+    "world_px_w": 6144,
+    "world_px_h": 4608,
+    "top_speed_q8": 1024,
+    "fps": 30,
+    "top_speed_px_per_sec": 120,
+    "coastline": "eastern_no_river_no_ring_highway",
+    "spawn": {
+      "cx": 26,
+      "cy": 18,
+      "lx": 7,
+      "ly": 11,
+      "yaw": 192
+    }
+  },
+  "road_classes": {
+    "major avenue": {
+      "width_tiles": 6,
+      "shoulder_tiles": 1
+    },
+    "coastal road": {
+      "width_tiles": 4,
+      "shoulder_tiles": 1
+    },
+    "secondary street": {
+      "width_tiles": 4,
+      "shoulder_tiles": 1
+    },
+    "forested road": {
+      "width_tiles": 2,
+      "shoulder_tiles": 1
+    }
+  },
+  "districts": [
+    {
+      "id": 0,
+      "key": "downtown",
+      "code": "DWN",
+      "name": "DOWNTOWN",
+      "position": "Central",
+      "rect": { "cx": 18, "cy": 10, "cw": 17, "ch": 16 },
+      "hub": [26, 18],
+      "sky_hint": "dark_civic_towers"
+    },
+    {
+      "id": 1,
+      "key": "old_ashfall",
+      "code": "OLD",
+      "name": "OLD ASHFALL",
+      "position": "West-central",
+      "rect": { "cx": 11, "cy": 13, "cw": 7, "ch": 13 },
+      "hub": [14, 18],
+      "sky_hint": "wet_brick_tenements"
+    },
+    {
+      "id": 2,
+      "key": "residential",
+      "code": "RES",
+      "name": "RESIDENTIAL",
+      "position": "West",
+      "rect": { "cx": 0, "cy": 13, "cw": 11, "ch": 13 },
+      "hub": [5, 20],
+      "sky_hint": "suburban_gable_roofs"
+    },
+    {
+      "id": 3,
+      "key": "krish_estate",
+      "code": "KRS",
+      "name": "KRISH ESTATE",
+      "position": "Northwest inland forest",
+      "rect": { "cx": 0, "cy": 0, "cw": 18, "ch": 13 },
+      "hub": [11, 6],
+      "sky_hint": "forested_hilltop_mansion"
+    },
+    {
+      "id": 4,
+      "key": "industrial",
+      "code": "IND",
+      "name": "INDUSTRIAL",
+      "position": "North",
+      "rect": { "cx": 18, "cy": 0, "cw": 17, "ch": 10 },
+      "hub": [22, 4],
+      "sky_hint": "smokestacks_and_warehouses"
+    },
+    {
+      "id": 5,
+      "key": "commercial_port",
+      "code": "PRT",
+      "name": "COMM PORT",
+      "position": "Northeast coast",
+      "rect": { "cx": 35, "cy": 0, "cw": 13, "ch": 15 },
+      "hub": [39, 7],
+      "sky_hint": "harbor_cranes_and_freighters"
+    },
+    {
+      "id": 6,
+      "key": "beach",
+      "code": "BCH",
+      "name": "BEACH",
+      "position": "East/southeast coast",
+      "rect": { "cx": 35, "cy": 15, "cw": 13, "ch": 21 },
+      "hub": [39, 23],
+      "sky_hint": "coastal_horizon_and_palms"
+    },
+    {
+      "id": 7,
+      "key": "hospital",
+      "code": "HSP",
+      "name": "HOSPITAL",
+      "position": "South",
+      "rect": { "cx": 20, "cy": 26, "cw": 15, "ch": 10 },
+      "hub": [26, 30],
+      "sky_hint": "medical_complex"
+    },
+    {
+      "id": 8,
+      "key": "airport",
+      "code": "AIR",
+      "name": "AIRPORT",
+      "position": "Southwest",
+      "rect": { "cx": 0, "cy": 26, "cw": 20, "ch": 10 },
+      "hub": [11, 28],
+      "sky_hint": "control_tower_and_hangars"
+    }
+  ],
+  "roads": [
+    {
+      "code": "RD-01",
+      "from": "commercial_port",
+      "to": "downtown",
+      "class": "major avenue",
+      "width_tiles": 6,
+      "waypoints": [[39, 7], [39, 12], [26, 12], [26, 18]],
+      "notes": "Smuggling transit; Ch. 7 CCTV pursuit route"
+    },
+    {
+      "code": "RD-02",
+      "from": "industrial",
+      "to": "downtown",
+      "class": "major avenue",
+      "width_tiles": 6,
+      "waypoints": [[22, 4], [26, 4], [26, 18]],
+      "notes": "Ch. 4 dockworker case commute"
+    },
+    {
+      "code": "RD-03",
+      "from": "downtown",
+      "to": "beach",
+      "class": "major avenue",
+      "width_tiles": 6,
+      "waypoints": [[26, 18], [39, 18], [39, 23]],
+      "notes": "Ch. 3 trip with Kiran/Varun; Ch. 11 promenade"
+    },
+    {
+      "code": "RD-04",
+      "from": "beach",
+      "to": "commercial_port",
+      "class": "coastal road",
+      "width_tiles": 4,
+      "waypoints": [[39, 23], [39, 7]],
+      "notes": "Scenic eastern shoreline link"
+    },
+    {
+      "code": "RD-05",
+      "from": "airport",
+      "to": "hospital",
+      "class": "major avenue",
+      "width_tiles": 6,
+      "waypoints": [[11, 28], [20, 28], [20, 30], [26, 30]],
+      "notes": "Southern corridor; Ch. 18 approach"
+    },
+    {
+      "code": "RD-06",
+      "from": "residential",
+      "to": "old_ashfall",
+      "class": "secondary street",
+      "width_tiles": 4,
+      "waypoints": [[5, 20], [9, 20], [9, 18], [14, 18]],
+      "notes": "Everyday transit between Arjun's home and Old Ashfall"
+    },
+    {
+      "code": "RD-07",
+      "from": "old_ashfall",
+      "to": "downtown",
+      "class": "major avenue",
+      "width_tiles": 6,
+      "waypoints": [[14, 18], [26, 18]],
+      "notes": "Precinct commute; Ch. 6-8 investigation loop"
+    },
+    {
+      "code": "RD-08",
+      "from": "downtown",
+      "to": "krish_estate",
+      "class": "forested road",
+      "width_tiles": 2,
+      "waypoints": [[26, 18], [26, 12], [14, 12], [14, 6], [11, 6]],
+      "notes": "Single elevated forested approach for Ch. 20 finale"
+    },
+    {
+      "code": "RD-09",
+      "from": "downtown",
+      "to": "hospital",
+      "class": "major avenue",
+      "width_tiles": 6,
+      "waypoints": [[26, 18], [26, 30]],
+      "notes": "Ch. 15 escape corridor after road ambush"
+    }
+  ],
+  "local_loops": [
+    {
+      "name": "Downtown Civic Loop",
+      "district": "downtown",
+      "class": "secondary street",
+      "width_tiles": 4,
+      "waypoints": [[26, 15], [22, 15], [22, 18], [26, 18], [29, 18], [29, 21], [26, 21], [26, 18]]
+    },
+    {
+      "name": "Old Ashfall Heritage Loop",
+      "district": "old_ashfall",
+      "class": "secondary street",
+      "width_tiles": 4,
+      "waypoints": [[14, 18], [14, 15], [16, 15], [16, 22], [14, 22], [14, 18]]
+    },
+    {
+      "name": "Residential Neighborhood Loop",
+      "district": "residential",
+      "class": "secondary street",
+      "width_tiles": 4,
+      "waypoints": [[5, 20], [3, 20], [3, 16], [9, 16], [9, 20]]
+    },
+    {
+      "name": "Krish Estate Courtyard Loop",
+      "district": "krish_estate",
+      "class": "forested road",
+      "width_tiles": 2,
+      "waypoints": [[11, 6], [8, 6], [8, 4], [11, 4], [11, 6]]
+    },
+    {
+      "name": "Industrial Union Loop",
+      "district": "industrial",
+      "class": "secondary street",
+      "width_tiles": 4,
+      "waypoints": [[22, 4], [22, 7], [26, 7], [26, 4]]
+    },
+    {
+      "name": "Commercial Port Freight Loop",
+      "district": "commercial_port",
+      "class": "secondary street",
+      "width_tiles": 4,
+      "waypoints": [[39, 7], [41, 7], [41, 4], [39, 4], [39, 7]]
+    },
+    {
+      "name": "Beach Southern Promenade Loop",
+      "district": "beach",
+      "class": "coastal road",
+      "width_tiles": 4,
+      "waypoints": [[39, 23], [39, 29], [37, 29], [37, 23], [39, 23]]
+    },
+    {
+      "name": "Hospital Wing Loop",
+      "district": "hospital",
+      "class": "secondary street",
+      "width_tiles": 4,
+      "waypoints": [[26, 30], [26, 33], [29, 33], [29, 30], [26, 30]]
+    },
+    {
+      "name": "Airport Terminal Loop",
+      "district": "airport",
+      "class": "secondary street",
+      "width_tiles": 4,
+      "waypoints": [[11, 28], [4, 28], [4, 30], [11, 30], [11, 28]]
+    }
+  ],
+  "features": {
+    "east_ocean_chunks": {
+      "commercial_port_water_cx_min": 44,
+      "beach_water_cx_min": 43,
+      "beach_south_water_cy_min": 33,
+      "shore_margin_chunks": 1
+    },
+    "airport_runway": {
+      "cx0": 2,
+      "cx1": 17,
+      "cy0": 31,
+      "cy1": 32
+    }
+  },
+  "landmarks": [
+    {
+      "id": 0,
+      "name": "Modern Cafe",
+      "short_name": "CAFE",
+      "district": "downtown",
+      "tag": "ACCESSIBLE",
+      "unlock_chapter": 1,
+      "cx": 24,
+      "cy": 18,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 1,
+      "name": "Central Plaza",
+      "short_name": "PLAZA",
+      "district": "downtown",
+      "tag": "SCENERY",
+      "unlock_chapter": 1,
+      "cx": 26,
+      "cy": 18,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 2,
+      "name": "Civic Hall",
+      "short_name": "CIVIC HALL",
+      "district": "downtown",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 5,
+      "cx": 26,
+      "cy": 15,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 3,
+      "name": "Police Precinct",
+      "short_name": "PRECINCT",
+      "district": "downtown",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 10,
+      "cx": 22,
+      "cy": 15,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 4,
+      "name": "Courthouse Archive",
+      "short_name": "ARCHIVE",
+      "district": "downtown",
+      "tag": "LOCKED_UNTIL_CHAPTER",
+      "unlock_chapter": 10,
+      "cx": 29,
+      "cy": 21,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 5,
+      "name": "Sio's Manor",
+      "short_name": "SIO MANOR",
+      "district": "residential",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 2,
+      "cx": 9,
+      "cy": 16,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 6,
+      "name": "Arjun's Home",
+      "short_name": "ARJUN HOME",
+      "district": "residential",
+      "tag": "ACCESSIBLE",
+      "unlock_chapter": 14,
+      "cx": 5,
+      "cy": 20,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 7,
+      "name": "Meera's Flat",
+      "short_name": "MEERA FLAT",
+      "district": "residential",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 9,
+      "cx": 7,
+      "cy": 16,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 8,
+      "name": "Suburban Homes",
+      "short_name": "SUBURBS",
+      "district": "residential",
+      "tag": "SCENERY",
+      "unlock_chapter": 1,
+      "cx": 3,
+      "cy": 18,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 9,
+      "name": "Industrial Union Yard",
+      "short_name": "UNION YARD",
+      "district": "industrial",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 4,
+      "cx": 22,
+      "cy": 4,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 10,
+      "name": "Bill's Apartment",
+      "short_name": "BILL FLAT",
+      "district": "old_ashfall",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 6,
+      "cx": 14,
+      "cy": 15,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 11,
+      "name": "Coastal Orphanage",
+      "short_name": "ORPHANAGE",
+      "district": "old_ashfall",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 8,
+      "cx": 14,
+      "cy": 22,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 12,
+      "name": "Port Chase Corridor",
+      "short_name": "PORT CHASE",
+      "district": "commercial_port",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 7,
+      "cx": 39,
+      "cy": 7,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 13,
+      "name": "Port Holding Facility",
+      "short_name": "PORT HOLD",
+      "district": "commercial_port",
+      "tag": "LOCKED_UNTIL_CHAPTER",
+      "unlock_chapter": 18,
+      "cx": 41,
+      "cy": 4,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 14,
+      "name": "Coastal Promenade",
+      "short_name": "PROMENADE",
+      "district": "beach",
+      "tag": "SCENERY",
+      "unlock_chapter": 11,
+      "cx": 39,
+      "cy": 23,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 15,
+      "name": "Beach Crash Site",
+      "short_name": "CRASH SITE",
+      "district": "beach",
+      "tag": "SCENERY",
+      "unlock_chapter": 3,
+      "cx": 39,
+      "cy": 29,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 16,
+      "name": "Hospital Lobby",
+      "short_name": "HOSP LOBBY",
+      "district": "hospital",
+      "tag": "ACCESSIBLE",
+      "unlock_chapter": 9,
+      "cx": 26,
+      "cy": 30,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 17,
+      "name": "Hospital ER & Wing",
+      "short_name": "HOSP WING",
+      "district": "hospital",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 15,
+      "cx": 29,
+      "cy": 33,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 18,
+      "name": "Airport Hangars",
+      "short_name": "AIR HANGAR",
+      "district": "airport",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 18,
+      "cx": 11,
+      "cy": 28,
+      "entry_lx": 3,
+      "entry_ly": 4
+    },
+    {
+      "id": 19,
+      "name": "Krish's Mansion",
+      "short_name": "KRISH MANS",
+      "district": "krish_estate",
+      "tag": "MISSION_ONLY",
+      "unlock_chapter": 20,
+      "cx": 8,
+      "cy": 4,
+      "entry_lx": 3,
+      "entry_ly": 4
+    }
+  ]
+}

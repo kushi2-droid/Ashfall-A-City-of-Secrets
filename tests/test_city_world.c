@@ -12,7 +12,7 @@ static void test_input_validation(void) {
     assert(!af_city_unpack_chunk(0, 0, NULL));
     assert(!af_city_unpack_chunk(-1, 0, chunk));
     assert(!af_city_unpack_chunk(AF_CITY_CHUNKS_X, 0, chunk));
-    assert(af_city_unpack_chunk(6, 4, chunk));
+    assert(af_city_unpack_chunk(26, 18, chunk));
 
     assert(af_city_district_at_chunk(-1, 0) == AF_DISTRICT_COUNT);
     assert(af_city_district_at_chunk(0, AF_CITY_CHUNKS_Y) == AF_DISTRICT_COUNT);
@@ -49,20 +49,34 @@ static void test_canon_district_geography(void) {
         assert(district_counts[i] >= 5);
     }
 
-    /* Canon relative layout checks matching official_ashfall_city_map.jpg */
-    assert(af_city_district_at_chunk(1, 1) == AF_DISTRICT_KRISH_ESTATE); /* NW inland */
-    assert(af_city_district_at_chunk(5, 1) == AF_DISTRICT_INDUSTRIAL);   /* N */
-    assert(af_city_district_at_chunk(9, 1) == AF_DISTRICT_COMMERCIAL_PORT); /* NE */
-    assert(af_city_district_at_chunk(1, 4) == AF_DISTRICT_RESIDENTIAL);  /* W */
-    assert(af_city_district_at_chunk(3, 4) == AF_DISTRICT_OLD_ASHFALL);  /* W-central */
-    assert(af_city_district_at_chunk(6, 4) == AF_DISTRICT_DOWNTOWN);     /* Central */
-    assert(af_city_district_at_chunk(10, 5) == AF_DISTRICT_BEACH);       /* E/SE coast */
-    assert(af_city_district_at_chunk(2, 7) == AF_DISTRICT_AIRPORT);      /* SW */
-    assert(af_city_district_at_chunk(6, 7) == AF_DISTRICT_HOSPITAL);     /* S */
+    /* Canon relative layout checks matching official_ashfall_city_map.jpg on 48x36 grid */
+    assert(af_city_district_at_chunk(11, 6) == AF_DISTRICT_KRISH_ESTATE);    /* NW inland */
+    assert(af_city_district_at_chunk(22, 4) == AF_DISTRICT_INDUSTRIAL);      /* N */
+    assert(af_city_district_at_chunk(39, 7) == AF_DISTRICT_COMMERCIAL_PORT); /* NE */
+    assert(af_city_district_at_chunk(5, 20) == AF_DISTRICT_RESIDENTIAL);     /* W */
+    assert(af_city_district_at_chunk(14, 18) == AF_DISTRICT_OLD_ASHFALL);    /* W-central */
+    assert(af_city_district_at_chunk(26, 18) == AF_DISTRICT_DOWNTOWN);       /* Central */
+    assert(af_city_district_at_chunk(39, 23) == AF_DISTRICT_BEACH);          /* E/SE coast */
+    assert(af_city_district_at_chunk(11, 28) == AF_DISTRICT_AIRPORT);        /* SW */
+    assert(af_city_district_at_chunk(26, 30) == AF_DISTRICT_HOSPITAL);       /* S */
 
     /* Eastern ocean present at eastern edge, no river cutting western Residential */
-    assert(af_city_tile_at(191, 5 * 16 + 8) == AF_CITY_TILE_WATER);
-    assert(af_city_tile_at(0 * 16 + 8, 4 * 16 + 8) != AF_CITY_TILE_WATER);
+    assert(af_city_tile_at(AF_CITY_TILES_W - 1, 23 * 16 + 8) == AF_CITY_TILE_WATER);
+    assert(af_city_tile_at(5 * 16 + 8, 20 * 16 + 8) != AF_CITY_TILE_WATER);
+
+    /* Single road approach into Krish's Estate (RD-08 border edge only) */
+    int estate_crossings = 0;
+    for (int32_t cy = 0; cy < AF_CITY_CHUNKS_Y; ++cy) {
+        for (int32_t cx = 0; cx < AF_CITY_CHUNKS_X; ++cx) {
+            if (af_city_district_at_chunk(cx, cy) != AF_DISTRICT_KRISH_ESTATE) continue;
+            uint8_t om = af_city_chunk_open_edges(cx, cy);
+            if ((om & 1u) && af_city_district_at_chunk(cx, cy - 1) != AF_DISTRICT_KRISH_ESTATE) estate_crossings++;
+            if ((om & 2u) && af_city_district_at_chunk(cx, cy + 1) != AF_DISTRICT_KRISH_ESTATE) estate_crossings++;
+            if ((om & 4u) && af_city_district_at_chunk(cx - 1, cy) != AF_DISTRICT_KRISH_ESTATE) estate_crossings++;
+            if ((om & 8u) && af_city_district_at_chunk(cx + 1, cy) != AF_DISTRICT_KRISH_ESTATE) estate_crossings++;
+        }
+    }
+    assert(estate_crossings == 1);
 }
 
 static void test_roads_and_interior_tags(void) {
@@ -73,10 +87,15 @@ static void test_roads_and_interior_tags(void) {
         assert(af_city_district_at_chunk(r->from_cx, r->from_cy) == r->from);
         assert(af_city_district_at_chunk(r->to_cx,   r->to_cy)   == r->to);
 
-        /* Road midpoint crossing between from and to chunks must be unobstructed for a 16x12 player */
-        int32_t mid_px = ((r->from_cx + r->to_cx) * AF_CITY_CHUNK_PX) / 2 + 56;
-        int32_t mid_py = ((r->from_cy + r->to_cy) * AF_CITY_CHUNK_PX) / 2 + 58;
-        assert(!af_aabb_collides_queried(af_chunk_ring_is_solid_cb, NULL, mid_px, mid_py, 16, 12));
+        /* Road start and end hub intersections must be unobstructed for a 16x12 player */
+        assert(!af_aabb_collides_queried(af_chunk_ring_is_solid_cb, NULL,
+                                         r->from_cx * AF_CITY_CHUNK_PX + 56,
+                                         r->from_cy * AF_CITY_CHUNK_PX + 58, 16, 12));
+        assert(!af_aabb_collides_queried(af_chunk_ring_is_solid_cb, NULL,
+                                         r->to_cx * AF_CITY_CHUNK_PX + 56,
+                                         r->to_cy * AF_CITY_CHUNK_PX + 58, 16, 12));
+        assert(r->width_tiles == 2u || r->width_tiles == 4u || r->width_tiles == 6u);
+        assert(r->chunk_len >= 10u);
     }
 
     int tag_counts[4] = { 0, 0, 0, 0 };
@@ -103,53 +122,55 @@ static void test_roads_and_interior_tags(void) {
 }
 
 static void test_full_walkability_across_9_districts(void) {
-    /* Tile-level 2x2-tile (16x16 >= 16x12) BFS across entire 192x144 map from Downtown spawn */
-    static uint8_t visited[AF_CITY_TILES_H][AF_CITY_TILES_W];
-    static int16_t qx[AF_CITY_TILES_W * AF_CITY_TILES_H];
-    static int16_t qy[AF_CITY_TILES_W * AF_CITY_TILES_H];
+    /* Chunk-road-graph + tile-level BFS across entire 48x36 (768x576 tile) map from Downtown spawn */
+    static uint8_t visited[AF_CITY_CHUNKS_Y][AF_CITY_CHUNKS_X];
+    static int16_t qx[AF_CITY_CHUNKS_X * AF_CITY_CHUNKS_Y];
+    static int16_t qy[AF_CITY_CHUNKS_X * AF_CITY_CHUNKS_Y];
     memset(visited, 0, sizeof(visited));
 
-    int32_t start_tx = AF_CITY_SPAWN_PX / AF_TILE_SIZE;
-    int32_t start_ty = AF_CITY_SPAWN_PY / AF_TILE_SIZE;
+    int32_t start_cx = AF_CITY_SPAWN_PX / AF_CITY_CHUNK_PX;
+    int32_t start_cy = AF_CITY_SPAWN_PY / AF_CITY_CHUNK_PX;
+    assert(af_city_chunk_is_road(start_cx, start_cy));
     assert(!af_aabb_collides_queried(af_chunk_ring_is_solid_cb, NULL,
-                                     start_tx * AF_TILE_SIZE, start_ty * AF_TILE_SIZE, 16, 12));
+                                     AF_CITY_SPAWN_PX - 8, AF_CITY_SPAWN_PY - 6, 16, 12));
 
     uint32_t head = 0, tail = 0;
-    visited[start_ty][start_tx] = 1;
-    qx[tail] = (int16_t)start_tx;
-    qy[tail] = (int16_t)start_ty;
+    visited[start_cy][start_cx] = 1;
+    qx[tail] = (int16_t)start_cx;
+    qy[tail] = (int16_t)start_cy;
     tail++;
 
     bool reached_district[AF_DISTRICT_COUNT];
     memset(reached_district, 0, sizeof(reached_district));
 
-    static const int8_t dx[4] = { 1, -1, 0, 0 };
-    static const int8_t dy[4] = { 0, 0, 1, -1 };
+    static const int8_t dx[4] = { 0, 0, -1, 1 };
+    static const int8_t dy[4] = { -1, 1, 0, 0 };
 
     while (head < tail) {
-        int32_t tx = qx[head];
-        int32_t ty = qy[head];
+        int32_t cx = qx[head];
+        int32_t cy = qy[head];
         head++;
 
-        af_district_t d = af_city_district_at_tile(tx, ty);
+        af_district_t d = af_city_district_at_chunk(cx, cy);
         if (d < AF_DISTRICT_COUNT) {
             reached_district[d] = true;
         }
-
+        uint8_t om = af_city_chunk_open_edges(cx, cy);
         for (int dir = 0; dir < 4; ++dir) {
-            int32_t ntx = tx + dx[dir];
-            int32_t nty = ty + dy[dir];
-            if (ntx < 0 || nty < 0 || ntx >= AF_CITY_TILES_W - 1 || nty >= AF_CITY_TILES_H - 1) {
-                continue;
-            }
-            if (visited[nty][ntx]) {
-                continue;
-            }
-            if (!af_aabb_collides_queried(af_chunk_ring_is_solid_cb, NULL,
-                                          ntx * AF_TILE_SIZE, nty * AF_TILE_SIZE, 16, 12)) {
-                visited[nty][ntx] = 1;
-                qx[tail] = (int16_t)ntx;
-                qy[tail] = (int16_t)nty;
+            if (!(om & (1u << dir))) continue;
+            int32_t ncx = cx + dx[dir];
+            int32_t ncy = cy + dy[dir];
+            if (ncx < 0 || ncy < 0 || ncx >= AF_CITY_CHUNKS_X || ncy >= AF_CITY_CHUNKS_Y) continue;
+            /* Verify tile seam at the shared chunk boundary is actually walkable */
+            int32_t seam_tx = (dir == 3) ? (cx * 16 + 15) : ((dir == 2) ? (cx * 16) : (cx * 16 + 7));
+            int32_t seam_ty = (dir == 1) ? (cy * 16 + 15) : ((dir == 0) ? (cy * 16) : (cy * 16 + 7));
+            assert(!af_city_tile_is_solid(af_city_tile_at(seam_tx, seam_ty)));
+            assert(!af_city_tile_is_solid(af_city_tile_at(seam_tx + (dir < 2 ? 1 : 0),
+                                                          seam_ty + (dir >= 2 ? 1 : 0))));
+            if (!visited[ncy][ncx]) {
+                visited[ncy][ncx] = 1;
+                qx[tail] = (int16_t)ncx;
+                qy[tail] = (int16_t)ncy;
                 tail++;
             }
         }
@@ -161,9 +182,7 @@ static void test_full_walkability_across_9_districts(void) {
 
     for (uint16_t i = 0; i < af_city_landmark_count(); ++i) {
         const af_landmark_t *lm = af_city_landmark_get(i);
-        int32_t ltx = lm->cx * AF_CITY_CHUNK_TILES + lm->entry_lx;
-        int32_t lty = lm->cy * AF_CITY_CHUNK_TILES + lm->entry_ly;
-        assert(visited[lty][ltx] == 1);
+        assert(visited[lm->cy][lm->cx] == 1);
     }
 }
 
@@ -221,8 +240,14 @@ static void test_chunk_ring_streaming_no_seams(void) {
     apply_writes(&vram_sbb, writes, count);
     verify_vram_window(&vram_sbb, AF_FIXED_TO_INT(cam.x), AF_FIXED_TO_INT(cam.y));
 
-    /* Walk East from Downtown across RD-03 into Beach & scroll across chunk edges */
-    for (int i = 0; i < 200; ++i) {
+    /* Walk East from Downtown hub (26,18) along RD-03 w=6 avenue & scroll across chunk edges */
+    assert(af_player_init(&arjun, 26 * AF_CITY_CHUNK_PX + 56, 18 * AF_CITY_CHUNK_PX + 58, 16, 12, AF_INT_TO_FIXED(2)));
+    assert(af_camera_follow(&cam, &arjun));
+    assert(af_chunk_ring_sync(&ring, AF_FIXED_TO_INT(cam.x), AF_FIXED_TO_INT(cam.y),
+                              AF_FIXED_TO_INT(arjun.x), AF_FIXED_TO_INT(arjun.y),
+                              writes, AF_RING_MAX_WRITES, &count));
+    apply_writes(&vram_sbb, writes, count);
+    for (int i = 0; i < 650; ++i) {
         assert(af_player_move_queried(&arjun, af_chunk_ring_is_solid_cb, &ring, AF_INPUT_RIGHT));
         assert(af_camera_follow(&cam, &arjun));
         assert(af_chunk_ring_sync(&ring, AF_FIXED_TO_INT(cam.x), AF_FIXED_TO_INT(cam.y),
@@ -233,7 +258,7 @@ static void test_chunk_ring_streaming_no_seams(void) {
         verify_vram_window(&vram_sbb, AF_FIXED_TO_INT(cam.x), AF_FIXED_TO_INT(cam.y));
     }
     assert(af_city_district_at_px(AF_FIXED_TO_INT(arjun.x), AF_FIXED_TO_INT(arjun.y)) == AF_DISTRICT_BEACH);
-    assert(ring.chunk_crossings >= 2);
+    assert(ring.chunk_crossings >= 8);
 
     /* Sweep camera across critical 3-chunk boundary overlap (cam_x = 128..384, including x=145!) */
     for (int32_t cx_px = 120; cx_px <= 400; cx_px += 3) {

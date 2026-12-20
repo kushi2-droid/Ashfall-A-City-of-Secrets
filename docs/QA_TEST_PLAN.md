@@ -28,7 +28,7 @@
 #### ASHFALL V2.2 — QA Test Plan & Verification Matrix
 
 - **Automated Host Tests (`make test`):** Verifies all 24 Chapter 20 ending combinations (Branch A = 12, Branch B1 = 4, Branch B2 = 8), mandatory child rescue (100%), one-time variable locking, invalid input rejection, and save checksum integrity.
-- **Canon Regression Checklist:** Zero Inspector Dev references; Chapter 7 hospital sequence preserved as `[CONFIRMED CANON]`; Rani not hard-coded as `"surgeon"`; Leona concealed in Ch. 3–13; Krish survives in Outcome B1.
+- **Canon Regression Checklist:** Zero Inspector Dev references; Chapter 7 hospital sequence preserved as `[CONFIRMED CANON]`; Rani not hard-coded as `"surgeon"`; Leona concealed in Ch. 3–13; Krish survives in Outcome B1. <!-- lint-ignore: exclusion note only -->
 - **Hardware & Emulator Profiling (mGBA + GBA):** Verify 30 FPS frame budget (`<= 33.3 ms`), zero VRAM/OAM overflow (`<= 128` objects), zero district seam glitches during chunk streaming, and SRAM persistence across power cycles.
 
 *(Note: The QA checklist wording `"Rani not hard-coded as 'surgeon'"` and the audit table lines below are preserved verbatim from Part IX of the Master Production Bible; see `docs/CANON_DECISION_LOG.md` and `.agent/skills/ashfall-canon-guardian/references/known-bible-conflicts.md` regarding `DEC-07` vs. Part IX stale text.)*
@@ -39,7 +39,7 @@
 
 | Audit Category | Verified V2.2 Status |
 |---|---|
-| **Canon Restorations** | Chapter 7 Hospital sequence restored as `[CONFIRMED CANON]`; Rani's exact title of `"surgeon"` demoted to `[UNRESOLVED CANON DECISION]`; Chapter 1 `"wristed coin"` demoted to `[UNRESOLVED CANON DECISION]`; Chapter 12 independent detective return & removal of Inspector Dev enforced across all files. |
+| **Canon Restorations** | Chapter 7 Hospital sequence restored as `[CONFIRMED CANON]`; Rani's exact title of `"surgeon"` demoted to `[UNRESOLVED CANON DECISION]`; Chapter 1 `"wristed coin"` demoted to `[UNRESOLVED CANON DECISION]`; Chapter 12 independent detective return & removal of Inspector Dev enforced across all files. <!-- lint-ignore: exclusion note only --> |
 | **Unresolved Creator Decisions** | 8 explicit items logged (`DEC-01` through `DEC-08` in Part I) without silent overwrites. |
 | **Official Map Preservation** | Exact official 9-district map embedded in Part II and bundled in `assets/maps/official_ashfall_city_map.jpg` (no river, no ring highway). |
 | **Ending Logic Test Results** | **Built & Passed** via `gcc -std=c99 -Wall -Wextra -Werror`: 24/24 combinations verified (A=12, B1=4, B2=8), 100% rescue continuity, zero bilocation. |
@@ -54,4 +54,4 @@
 
 - **Test Scope:** Host C99 unit tests (`make test`), GBA ROM compilation (`make rom`), mGBA VRAM/OAM/palette inspection, clean-save 20-chapter progression, all 24 Chapter 20 ending-variable combinations, SRAM corruption recovery, and 30 FPS frame-time profiling.
 - **Reporting Discipline:** Always distinguish **Designed**, **Implemented**, **Built successfully**, **Tested in emulator**, and **Tested on physical GBA hardware**. Log reproducible failures rather than rubber-stamping builds.
-- **Canon QA Gate:** Verify zero references to Inspector Dev, restored Chapter 7 hospital canon status, delayed Leona reveal (Ch. 3–13), and mandatory child rescue in all 3 endings.
+- **Canon QA Gate:** Verify zero references to Inspector Dev, restored Chapter 7 hospital canon status, delayed Leona reveal (Ch. 3–13), and mandatory child rescue in all 3 endings. <!-- lint-ignore: exclusion note only -->

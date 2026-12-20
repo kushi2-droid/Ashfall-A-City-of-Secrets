@@ -5,3 +5,4 @@ build/*
 assets/audio/raw/*
 !assets/audio/raw/.gitkeep
 __pycache__/
+releases/

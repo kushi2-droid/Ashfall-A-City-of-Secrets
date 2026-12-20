@@ -6,16 +6,17 @@
 #include "pseudo3d.h"
 #include "city_world.h"
 
-/* Mode 1 horizon & optical perspective constants */
+/* Mode 1 street-level behind-car horizon & optical perspective constants */
 #define AF_PERSP_HORIZON_Y       68
-#define AF_PERSP_OPTICAL_Y       42
-#define AF_PERSP_CAM_HEIGHT      48
-#define AF_PERSP_FOCAL           104
+#define AF_PERSP_OPTICAL_Y       56
+#define AF_PERSP_CAM_HEIGHT      20
+#define AF_PERSP_FOCAL           160
 #define AF_PERSP_SCANLINE_COUNT  (AF_SCREEN_H - AF_PERSP_HORIZON_Y) /* 92 lines: y=68..159 */
-#define AF_PERSP_EYE_BACK_PX     54
-#define AF_PERSP_FOCUS_AHEAD_PX  72
-#define AF_PERSP_MAX_SPEED_Q8    AF_INT_TO_FIXED(3)
-#define AF_PERSP_REV_SPEED_Q8    (-(AF_INT_TO_FIXED(3) / 2))
+#define AF_PERSP_EYE_BACK_PX     24
+#define AF_PERSP_CAR_Z           38
+#define AF_PERSP_FOCUS_AHEAD_PX  96
+#define AF_PERSP_MAX_SPEED_Q8    AF_GEN_TOP_SPEED_Q8 /* 1024 = 4.0 px/frame @ 30 FPS (120 px/s) */
+#define AF_PERSP_REV_SPEED_Q8    (-512)
 
 /* BG2 Mode 1 8bpp 64x64 affine ring (512x512 px = 4x4 chunks of 16x16 tiles) */
 #define AF_AFFINE_MAP_TILES      64
@@ -34,8 +35,8 @@ typedef enum {
     AF_PERSP_SUB_ROAD_H_CURB_B
 } af_persp_road_subtile_t;
 
-/* Scaled 3D billboards & HUD widgets */
-#define AF_PERSP_MAX_BILLBOARDS  16
+/* Scaled 3D billboards & HUD widgets (8 rain + 3 car/shadow + 24 billboards = 35/128 worst-case OAM) */
+#define AF_PERSP_MAX_BILLBOARDS  24
 #define AF_HUD_GAUGE_PX          40
 #define AF_HUD_GAUGE_TILE_W      5
 #define AF_HUD_GAUGE_TILES       (AF_HUD_GAUGE_TILE_W * AF_HUD_GAUGE_TILE_W) /* 25 */
@@ -56,6 +57,12 @@ typedef enum {
     AF_BILLBOARD_CONTAINER,
     AF_BILLBOARD_HOSPITAL,
     AF_BILLBOARD_BEACON,
+    AF_BILLBOARD_HERO_CAFE,
+    AF_BILLBOARD_HERO_ORPHANAGE,
+    AF_BILLBOARD_HERO_ESTATE_GATE,
+    AF_BILLBOARD_HERO_FOUNTAIN,
+    AF_BILLBOARD_KIOSK,
+    AF_BILLBOARD_BARRIER,
     AF_BILLBOARD_KIND_COUNT
 } af_billboard_kind_t;
 
@@ -91,6 +98,10 @@ typedef struct {
     af_fixed_t speed_q8; /* signed speed along yaw */
     bool       rain_enabled;
     uint32_t   tick;
+    uint16_t   yaw_q8;     /* sub-degree heading for silky 65536-step turning */
+    uint16_t   cam_yaw_q8; /* elastic camera chase heading */
+    uint8_t    steer_ticks;/* progressive steering hold timer */
+    int8_t     lean_px;    /* horizontal visual banking offset (-5..+5) */
 } af_persp_vehicle_t;
 
 typedef struct {
@@ -115,6 +126,7 @@ bool af_persp_vehicle_init(af_persp_vehicle_t *v, int32_t world_x, int32_t world
 bool af_persp_vehicle_update(af_persp_vehicle_t *v, const af_chunk_ring_t *ring, uint16_t input_mask);
 void af_persp_camera_eye(const af_persp_vehicle_t *v, int32_t *out_cam_x, int32_t *out_cam_y);
 int32_t af_persp_sky_scroll_x(uint8_t yaw);
+int32_t af_persp_sky_scroll_x_q8(uint16_t yaw_q8);
 
 /* Mode-7 HBlank scanline solver */
 bool af_persp_build_scanlines(const af_persp_vehicle_t *v,
@@ -150,11 +162,21 @@ bool af_hud_render_progress_bar_4bpp(uint8_t fill_px,
                                      uint8_t total_px,
                                      uint32_t out_tiles[AF_HUD_BAR_TILES][8]);
 
+/* Stage 1 hold-SELECT debug top-down map: 48x36 chunks @ 3x3 px/chunk = 144x108 px -> 18x14 4bpp tiles */
+#define AF_DEBUG_MAP_TILE_W      18u
+#define AF_DEBUG_MAP_TILE_H      14u
+#define AF_DEBUG_MAP_TILES       (AF_DEBUG_MAP_TILE_W * AF_DEBUG_MAP_TILE_H) /* 252 tiles (7.875 KB) */
+#define AF_DEBUG_MAP_OX          48
+#define AF_DEBUG_MAP_OY          26
+#define AF_DEBUG_MAP_CELL_PX     3
+
+bool af_debug_map_render_4bpp(uint32_t out_tiles[AF_DEBUG_MAP_TILES][8]);
+
 /* Smooth zero-pop CBB0 double-buffered district skyline switcher */
 #define AF_SKY_FADE_HALF_STEPS   8u
 #define AF_SKY_FADE_TOTAL_STEPS  16u
-#define AF_SKY_SLOT0_TILE_BASE   128u
-#define AF_SKY_SLOT1_TILE_BASE   288u
+#define AF_SKY_SLOT0_TILE_BASE   136u
+#define AF_SKY_SLOT1_TILE_BASE   296u
 #define AF_SKY_SLICE_MAX_TILES   160u
 #define AF_SKY_STREAM_TILES      24u
 

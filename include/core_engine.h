@@ -40,7 +40,8 @@ typedef enum {
     AF_SCENE_TITLE = 0,
     AF_SCENE_TEST_ROOM,
     AF_SCENE_PSEUDO3D_STREET,
-    AF_SCENE_CITY_WORLD
+    AF_SCENE_CITY_WORLD,
+    AF_SCENE_CH1_CAFE
 } af_scene_id_t;
 
 typedef struct {

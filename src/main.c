@@ -6,6 +6,9 @@
 #include "pseudo3d.h"
 #include "city_world.h"
 #include "perspective_city.h"
+#include "road_tile_kit.h"
+#include "street_life.h"
+#include "gameplay_ch1.h"
 
 #ifndef ASHFALL_HOST_BUILD
 #include <stdio.h>
@@ -18,21 +21,33 @@
 #include "prop_noir_lamp_16x32.h"
 #include "prop_beacon_pole_16x32.h"
 #include "prop_car_shadow_32x16.h"
-#include "prop_billboard_bldg_32x64.h"
+#include "prop_billboard_bldg_64x64.h"
 #include "prop_billboard_tree_32x64.h"
 #include "prop_billboard_tower_32x64.h"
 #include "prop_billboard_pine_32x64.h"
 #include "prop_billboard_palm_32x64.h"
-#include "prop_billboard_brick_32x64.h"
-#include "prop_billboard_house_32x64.h"
+#include "prop_billboard_brick_64x64.h"
+#include "prop_billboard_house_64x64.h"
 #include "prop_billboard_crane_32x64.h"
 #include "prop_billboard_smokestack_32x64.h"
-#include "prop_billboard_hangar_32x64.h"
+#include "prop_billboard_hangar_64x64.h"
 #include "prop_billboard_container_32x32.h"
-#include "prop_billboard_hospital_32x64.h"
+#include "prop_billboard_hospital_64x64.h"
+#include "prop_hero_cafe_64x64.h"
+#include "prop_hero_orphanage_64x64.h"
+#include "prop_hero_estate_gate_64x64.h"
+#include "prop_hero_fountain_32x32.h"
+#include "prop_billboard_kiosk_32x32.h"
+#include "prop_clutter_barrier_32x16.h"
 #include "veh_noir_sedan_center_64x32.h"
 #include "veh_noir_sedan_left_64x32.h"
 #include "veh_noir_sedan_right_64x32.h"
+#include "veh_traffic_taxi_32x16.h"
+#include "veh_traffic_sedan_32x16.h"
+#include "veh_traffic_van_32x16.h"
+#include "char_ped_coat_16x32.h"
+#include "char_ped_umbrella_16x32.h"
+#include "char_ped_jacket_16x32.h"
 #include "tileset_street_ground_tiles.h"
 #include "tileset_street_facade_tiles.h"
 #include "tileset_street_roof_tiles.h"
@@ -54,6 +69,8 @@
 #define AF_HUD_MINIMAP_BASE   65u
 #define AF_HUD_SPEEDO_BASE    90u
 #define AF_HUD_BAR_BASE       115u
+#define AF_HUD_SOLID_BG_TILE  124u
+#define AF_DEBUG_MAP_TILE_BASE 128u /* 128..379 (252 tiles = 7.875 KB in CBB 2) */
 #define AF_HUD_TEXT_COLS      20
 #define AF_RAIN_SPRITE_COUNT  8
 
@@ -63,25 +80,40 @@
 #define AF_OBJ_TILE_CAR_R      72u
 #define AF_OBJ_TILE_SHADOW     104u
 #define AF_OBJ_TILE_BLDG       112u
-#define AF_OBJ_TILE_TREE       144u
-#define AF_OBJ_TILE_TOWER      176u
-#define AF_OBJ_TILE_PINE       208u
-#define AF_OBJ_TILE_PALM       240u
-#define AF_OBJ_TILE_BRICK      272u
-#define AF_OBJ_TILE_HOUSE      304u
-#define AF_OBJ_TILE_CRANE      336u
-#define AF_OBJ_TILE_SMOKESTACK 368u
-#define AF_OBJ_TILE_HANGAR     400u
-#define AF_OBJ_TILE_HOSPITAL   432u
-#define AF_OBJ_TILE_CONTAINER  464u
-#define AF_OBJ_TILE_LAMP       480u
-#define AF_OBJ_TILE_BEACON     488u
-#define AF_OBJ_TILE_RAIN       496u
+#define AF_OBJ_TILE_BRICK      176u
+#define AF_OBJ_TILE_HOUSE      240u
+#define AF_OBJ_TILE_HOSPITAL   304u
+#define AF_OBJ_TILE_HANGAR     368u
+#define AF_OBJ_TILE_TREE       432u
+#define AF_OBJ_TILE_TOWER      464u
+#define AF_OBJ_TILE_PINE       496u
+#define AF_OBJ_TILE_PALM       528u
+#define AF_OBJ_TILE_CRANE      560u
+#define AF_OBJ_TILE_SMOKESTACK 592u
+#define AF_OBJ_TILE_CONTAINER  624u
+#define AF_OBJ_TILE_LAMP       640u
+#define AF_OBJ_TILE_BEACON     648u
+#define AF_OBJ_TILE_RAIN             656u
+#define AF_OBJ_TILE_CURSOR           660u
+#define AF_OBJ_TILE_HERO_CAFE        664u /* 64 tiles -> 664..727 */
+#define AF_OBJ_TILE_HERO_ORPHANAGE   728u /* 64 tiles -> 728..791 */
+#define AF_OBJ_TILE_HERO_ESTATE_GATE 792u /* 64 tiles -> 792..855 */
+#define AF_OBJ_TILE_HERO_FOUNTAIN    856u /* 16 tiles -> 856..871 */
+#define AF_OBJ_TILE_KIOSK            872u /* 16 tiles -> 872..887 */
+#define AF_OBJ_TILE_BARRIER          888u /*  8 tiles -> 888..895 */
+#define AF_OBJ_TILE_TRAFFIC_TAXI     896u /*  8 tiles -> 896..903 */
+#define AF_OBJ_TILE_TRAFFIC_SEDAN    904u /*  8 tiles -> 904..911 */
+#define AF_OBJ_TILE_TRAFFIC_VAN      912u /*  8 tiles -> 912..919 */
+#define AF_OBJ_TILE_PED_COAT         920u /*  8 tiles -> 920..927 */
+#define AF_OBJ_TILE_PED_UMBRELLA     928u /*  8 tiles -> 928..935 */
+#define AF_OBJ_TILE_PED_JACKET       936u /*  8 tiles -> 936..943 (80 free!) */
 
 static OBJATTR                 s_shadow_oam[AF_OAM_COUNT];
 static af_chunk_ring_t         s_city_ring;
 static af_affine_ring_t        s_affine_ring;
 static af_persp_vehicle_t      s_city_veh;
+static EWRAM_BSS af_street_life_t s_street_life;
+static EWRAM_BSS af_ch1_state_t   s_ch1;
 static uint16_t                s_visited_districts_mask = 0;
 static EWRAM_BSS af_affine_chunk_write_t s_affine_writes[AF_AFFINE_DIRTY_MAX];
 static uint16_t                s_affine_write_count = 0;
@@ -92,13 +124,31 @@ static af_sky_trans_t          s_sky_trans;
 static uint32_t                s_hud_minimap_tiles[AF_HUD_GAUGE_TILES][8];
 static uint32_t                s_hud_speedo_tiles[AF_HUD_GAUGE_TILES][8];
 static uint32_t                s_hud_bar_tiles[AF_HUD_BAR_TILES][8];
+static EWRAM_BSS uint32_t      s_debug_map_tiles[AF_DEBUG_MAP_TILES][8];
+static bool                    s_debug_map_active = false;
+static bool                    s_prev_debug_map_active = false;
 static uint32_t                s_last_minimap_key = 0xFFFFFFFFu;
+static uint32_t                s_last_hud_text_key = 0xFFFFFFFFu;
 static int32_t                 s_last_speedo_key  = -1;
 static uint8_t                 s_last_visited_cnt = 255u;
 static bool                    s_hud_minimap_dirty = true;
 static bool                    s_hud_speedo_dirty  = true;
 static bool                    s_hud_bar_dirty     = true;
 static char                    s_hud_text[2][AF_HUD_TEXT_COLS + 1];
+static volatile uint16_t       s_last_cpu_vcount = 0;
+static volatile uint16_t       s_peak_cpu_lines  = 0;
+static volatile uint16_t       s_peak_breakdown[6];
+static volatile uint16_t       s_peak_oam_count  = 0;
+static volatile uint32_t       s_vblank_total    = 0;
+
+static void on_vblank_isr(void) {
+    s_vblank_total++;
+}
+
+static IWRAM_CODE ARM_CODE void persp_vcount_isr(void) {
+    REG_IF = IRQ_HBLANK;
+    REG_IE |= IRQ_HBLANK;
+}
 
 static IWRAM_CODE ARM_CODE void persp_hblank_isr(void) {
     u16 vc = REG_VCOUNT;
@@ -112,10 +162,16 @@ static IWRAM_CODE ARM_CODE void persp_hblank_isr(void) {
         REG_BG2Y     = (u32)s->bg2y;
         REG_BLDALPHA = s->bldalpha;
     }
+    if (vc >= (AF_SCREEN_H - 2u)) {
+        REG_IE &= (u16)~IRQ_HBLANK;
+    }
 }
 
 void af_platform_init(void) {
+    /* Enable standard GBA GamePak Waitstate 0 (N=3, S=1) + Prefetch Buffer (REG_WAITCNT = 0x4317) */
+    *(volatile u16 *)(REG_BASE + 0x0204u) = 0x4317u;
     irqInit();
+    irqSet(IRQ_VBLANK, on_vblank_isr);
     irqEnable(IRQ_VBLANK);
 }
 
@@ -172,7 +228,7 @@ static void pack_4bpp_tile(u32 *dst, const char *rows[8]) {
 }
 
 static void load_test_room_graphics(const af_tilemap_t *map) {
-    irqDisable(IRQ_HBLANK);
+    irqDisable(IRQ_VCOUNT | IRQ_HBLANK);
     REG_WININ   = 0;
     REG_WINOUT  = 0;
     REG_BG2PA   = 256; REG_BG2PB = 0; REG_BG2PC = 0; REG_BG2PD = 256;
@@ -258,7 +314,7 @@ static void copy_map_with_palbank(int sbb_start, const unsigned short *src_map, 
 }
 
 static void load_pseudo3d_street_graphics(void) {
-    irqDisable(IRQ_HBLANK);
+    irqDisable(IRQ_VCOUNT | IRQ_HBLANK);
     REG_WININ   = 0;
     REG_WINOUT  = 0;
     VBlankIntrWait();
@@ -401,12 +457,12 @@ static void init_hud_font_cbb2(void) {
     for (int y = 0; y < 8; ++y) {
         chr[y] = 0;
     }
-    /* Tiles 1..64: transparent sky backdrop (0) + 1px drop shadow (1) + crisp bright glyph (2) */
+    /* Tiles 1..64: transparent sky backdrop (0) + 1px drop shadow (1) + 1px top-padded crisp glyph (2) */
     for (int g = 0; g < 64; ++g) {
         u32 *dst = &chr[(AF_HUD_FONT_BASE + (u32)g) * 8];
         for (int y = 0; y < 8; ++y) {
-            uint8_t bits = s_font64[g][y];
-            uint8_t prev = (y > 0) ? s_font64[g][y - 1] : 0u;
+            uint8_t bits = (y > 0) ? s_font64[g][y - 1] : 0u;
+            uint8_t prev = (y > 1) ? s_font64[g][y - 2] : 0u;
             u32 word = 0;
             for (int x = 0; x < 8; ++x) {
                 uint8_t fg   = (bits >> (7 - x)) & 1u;
@@ -434,77 +490,12 @@ static void write_8bpp_tile_from_pix(u32 *dst, const uint8_t pix[8][8], u32 base
     }
 }
 
-static void expand_4bpp_city_tiles_to_8bpp(void) {
+static void upload_road_kit_8bpp(void) {
     u32 *chr8 = (u32 *)CHAR_BASE_BLOCK(1);
-    for (int d = 0; d < AF_DISTRICT_COUNT; ++d) {
-        u32 base = 32u + (u32)d * 16u;
-        uint8_t base_road_v[8][8];
-        uint8_t base_road_h[8][8];
-
-        for (int tid = 0; tid < AF_CITY_TILE_COUNT; ++tid) {
-            u32 *dst = &chr8[((u32)d * AF_PERSP_SUBTILE_COUNT + (u32)tid) * 16u];
-            for (int row = 0; row < 8; ++row) {
-                u32 w4 = tileset_city_districts_tilesTiles[tid * 8 + row];
-                u32 lo = 0;
-                u32 hi = 0;
-                for (int x = 0; x < 4; ++x) {
-                    u32 p_lo = (w4 >> (x * 4)) & 0xFu;
-                    u32 p_hi = (w4 >> ((x + 4) * 4)) & 0xFu;
-                    uint8_t idx_lo = (uint8_t)((p_lo == 0u) ? 5u : p_lo);
-                    uint8_t idx_hi = (uint8_t)((p_hi == 0u) ? 5u : p_hi);
-                    if (tid == AF_CITY_TILE_ROAD_V) {
-                        base_road_v[row][x]     = idx_lo;
-                        base_road_v[row][x + 4] = idx_hi;
-                    } else if (tid == AF_CITY_TILE_ROAD_H) {
-                        base_road_h[row][x]     = idx_lo;
-                        base_road_h[row][x + 4] = idx_hi;
-                    }
-                    lo |= ((base + idx_lo) << (x * 8));
-                    hi |= ((base + idx_hi) << (x * 8));
-                }
-                dst[row * 2 + 0] = lo;
-                dst[row * 2 + 1] = hi;
-            }
-        }
-
-        /* Synthesize 8 perspective road curb, lane divider, and tire-rut tiles (16..23) per district */
-        for (uint32_t sub = AF_PERSP_SUB_ROAD_V_CURB_L; sub < AF_PERSP_SUBTILE_COUNT; ++sub) {
-            uint8_t px[8][8];
-            int is_h = (sub >= AF_PERSP_SUB_ROAD_H_CURB_T);
-            memcpy(px, is_h ? base_road_h : base_road_v, sizeof(px));
-            for (int r = 0; r < 8; ++r) {
-                for (int c = 0; c < 8; ++c) {
-                    if (sub == AF_PERSP_SUB_ROAD_V_CURB_L) {
-                        if (c <= 1) px[r][c] = 2u;
-                        else if (c == 2) px[r][c] = 1u;
-                        else if (c == 3) px[r][c] = 5u;
-                    } else if (sub == AF_PERSP_SUB_ROAD_V_CENTER) {
-                        if (c == 7 && r >= 1 && r <= 4) px[r][c] = 6u;
-                        else if (c == 3 || c == 4) px[r][c] = 5u;
-                    } else if (sub == AF_PERSP_SUB_ROAD_V_LANE_R) {
-                        if ((c == 3 || c == 4) && ((r + c) & 1) == 0) px[r][c] = 5u;
-                    } else if (sub == AF_PERSP_SUB_ROAD_V_CURB_R) {
-                        if (c == 4) px[r][c] = 5u;
-                        else if (c == 5) px[r][c] = 1u;
-                        else if (c >= 6) px[r][c] = 2u;
-                    } else if (sub == AF_PERSP_SUB_ROAD_H_CURB_T) {
-                        if (r <= 1) px[r][c] = 2u;
-                        else if (r == 2) px[r][c] = 1u;
-                        else if (r == 3) px[r][c] = 5u;
-                    } else if (sub == AF_PERSP_SUB_ROAD_H_CENTER) {
-                        if (r == 7 && c >= 1 && c <= 4) px[r][c] = 6u;
-                        else if (r == 3 || r == 4) px[r][c] = 5u;
-                    } else if (sub == AF_PERSP_SUB_ROAD_H_LANE_B) {
-                        if ((r == 3 || r == 4) && ((r + c) & 1) == 0) px[r][c] = 5u;
-                    } else if (sub == AF_PERSP_SUB_ROAD_H_CURB_B) {
-                        if (r == 4) px[r][c] = 5u;
-                        else if (r == 5) px[r][c] = 1u;
-                        else if (r >= 6) px[r][c] = 2u;
-                    }
-                }
-            }
-            write_8bpp_tile_from_pix(&chr8[((u32)d * AF_PERSP_SUBTILE_COUNT + sub) * 16u], px, base);
-        }
+    uint8_t px[8][8];
+    for (uint32_t tid = 0; tid < AF_AFFINE_KIT_USED_TILES; ++tid) {
+        af_road_kit_build_tile_8bpp((uint8_t)tid, px);
+        write_8bpp_tile_from_pix(&chr8[tid * 16u], px, 0u);
     }
 }
 
@@ -520,6 +511,72 @@ static void init_noir_rain_obj_tiles(void) {
     u32 *obj = (u32 *)&SPRITE_GFX[AF_OBJ_TILE_RAIN * 16u];
     pack_4bpp_tile(&obj[0], rain_top);
     pack_4bpp_tile(&obj[8], rain_bot);
+
+    static const char *cursor_8x8[8] = {
+        "00020000", "00020000", "00212000", "22101220",
+        "00212000", "00020000", "00020000", "00000000"
+    };
+    u32 *cur = (u32 *)&SPRITE_GFX[AF_OBJ_TILE_CURSOR * 16u];
+    pack_4bpp_tile(&cur[0], cursor_8x8);
+}
+
+static void init_debug_map_vram(void) {
+    u32 *cbb2 = (u32 *)CHAR_BASE_BLOCK(2);
+    /* Solid dark navy tile 124 (color 1 of bank 1) for opaque map backdrop */
+    for (int r = 0; r < 8; ++r) {
+        cbb2[AF_HUD_SOLID_BG_TILE * 8u + (u32)r] = 0x11111111u;
+    }
+
+    af_debug_map_render_4bpp(s_debug_map_tiles);
+    dmaCopy(s_debug_map_tiles, &cbb2[AF_DEBUG_MAP_TILE_BASE * 8u], sizeof(s_debug_map_tiles));
+
+    /* Bank 15 (240..255): Debug map palette (zero overlap with 8bpp road kit 32..183) */
+    u16 *mp = &BG_PALETTE[15 * 16];
+    mp[0]  = RGB8(10, 14, 22);
+    mp[1]  = RGB8(82, 96, 118);   /* DWN: civic slate */
+    mp[2]  = RGB8(130, 88, 70);   /* OLD: damp brick */
+    mp[3]  = RGB8(72, 116, 78);   /* RES: sage suburb */
+    mp[4]  = RGB8(38, 78, 52);    /* KRS: deep pine forest */
+    mp[5]  = RGB8(126, 98, 62);   /* IND: oil & rust */
+    mp[6]  = RGB8(64, 108, 128);  /* PRT: steel dock */
+    mp[7]  = RGB8(168, 148, 104); /* BCH: sandy shore */
+    mp[8]  = RGB8(118, 152, 166); /* HSP: medical cyan */
+    mp[9]  = RGB8(94, 102, 82);   /* AIR: olive tarmac */
+    mp[10] = RGB8(232, 238, 246); /* Major avenue */
+    mp[11] = RGB8(24, 58, 106);   /* Ocean water */
+    mp[12] = RGB8(46, 224, 116);  /* ACCESSIBLE marker */
+    mp[13] = RGB8(248, 206, 62);  /* MISSION_ONLY marker */
+    mp[14] = RGB8(238, 64, 68);   /* LOCKED_UNTIL_CHAPTER marker */
+    mp[15] = RGB8(186, 198, 214); /* SCENERY / secondary road / frame */
+
+    /* Compose SBB 27 (32x32 BG0 tilemap) */
+    u16 *sbb27 = (u16 *)SCREEN_BASE_BLOCK(27);
+    u16 bg_pal = (u16)CHAR_PALETTE(1);
+    u16 mp_pal = (u16)CHAR_PALETTE(15);
+    for (int i = 0; i < 1024; ++i) {
+        sbb27[i] = (u16)(AF_HUD_SOLID_BG_TILE | bg_pal);
+    }
+
+    static const char *k_title = "ASHFALL 48X36 DEBUG MAP";
+    for (int c = 0; k_title[c] != '\0' && (3 + c) < 30; ++c) {
+        sbb27[1 * 32 + 3 + c] = (u16)((AF_HUD_FONT_BASE + (u16)(k_title[c] - 32)) | bg_pal);
+    }
+    static const char *k_leg1 = "MAJ:WHT  SEC:GRY  RD-08:KRS";
+    for (int c = 0; k_leg1[c] != '\0' && (1 + c) < 30; ++c) {
+        sbb27[17 * 32 + 1 + c] = (u16)((AF_HUD_FONT_BASE + (u16)(k_leg1[c] - 32)) | bg_pal);
+    }
+    static const char *k_leg2 = "G:ACC Y:MSN R:LCK SEL+ST:EXIT";
+    for (int c = 0; k_leg2[c] != '\0' && (1 + c) < 30; ++c) {
+        sbb27[18 * 32 + 1 + c] = (u16)((AF_HUD_FONT_BASE + (u16)(k_leg2[c] - 32)) | bg_pal);
+    }
+
+    /* Map tiles occupy rows 3..16 (y=24..135), cols 6..23 (x=48..191) */
+    for (u32 ty = 0; ty < AF_DEBUG_MAP_TILE_H; ++ty) {
+        for (u32 tx = 0; tx < AF_DEBUG_MAP_TILE_W; ++tx) {
+            u16 tid = (u16)(AF_DEBUG_MAP_TILE_BASE + ty * AF_DEBUG_MAP_TILE_W + tx);
+            sbb27[(3u + ty) * 32u + (6u + tx)] = (u16)(tid | mp_pal);
+        }
+    }
 }
 
 typedef struct {
@@ -563,18 +620,26 @@ static void write_skyline_sbb24_strip(u16 tile_offset, const unsigned short *src
 
 static void apply_sky_palette_for_step(const af_sky_trans_t *st) {
     const af_sky_asset_t *sky = &s_district_skies[st->active_dist];
-    const u16 mist_col = RGB8(64, 88, 112); /* horizon mist bridge */
+    const u16 mist_col = af_persp_lerp_rgb555(RGB8(78, 102, 126), sky->sky_tint, 3u); /* horizon mist bridge */
     uint8_t sky_fog_q4 = (uint8_t)(st->mist_q4 >> 1);
 
-    BG_PALETTE[0] = RGB8(14, 18, 28);
+    /* Backdrop RGB drives REG_BLDALPHA road-to-horizon haze fade on scanlines y=68..83 */
+    BG_PALETTE[0] = af_persp_lerp_rgb555(RGB8(48, 66, 86), sky->sky_tint, 5u);
     for (int i = 1; i <= 8; ++i) {
-        u16 base = af_persp_lerp_rgb555(tileset_sky_noir_tilesPal[i], sky->sky_tint, 3u);
+        u16 base = af_persp_lerp_rgb555(tileset_sky_noir_tilesPal[i], sky->sky_tint, 4u);
+        /* Lift darkest upper-cloud ramp slightly to avoid harsh blocky banding */
+        if (i <= 3) {
+            base = af_persp_lerp_rgb555(base, mist_col, (uint8_t)(4u - i));
+        }
         BG_PALETTE[i] = af_persp_lerp_rgb555(base, mist_col, sky_fog_q4);
     }
     for (int i = 9; i <= 15; ++i) {
         u16 base = tileset_sky_noir_tilesPal[i];
         if (i == 14 || i == 15) {
             base = af_persp_lerp_rgb555(base, sky->light_tint, 6u);
+        } else {
+            /* Gentle atmospheric depth softening on distant skyline towers */
+            base = af_persp_lerp_rgb555(base, mist_col, (uint8_t)(i <= 10 ? 3u : 2u));
         }
         BG_PALETTE[i] = af_persp_lerp_rgb555(base, mist_col, st->mist_q4);
     }
@@ -610,41 +675,24 @@ static void init_city_palettes(void) {
 
     /* Bank 1: Small rainy-noir HUD overlay */
     BG_PALETTE[16 + 0]  = 0;
-    BG_PALETTE[16 + 1]  = RGB8(12, 16, 28);
-    BG_PALETTE[16 + 2]  = RGB8(242, 246, 255);
-    BG_PALETTE[16 + 3]  = RGB8(58, 206, 118);
-    BG_PALETTE[16 + 4]  = RGB8(224, 54, 58);
-    BG_PALETTE[16 + 5]  = RGB8(118, 134, 154);
-    BG_PALETTE[16 + 6]  = RGB8(168, 178, 192);
-    BG_PALETTE[16 + 7]  = RGB8(26, 34, 50);
+    BG_PALETTE[16 + 1]  = RGB8(12, 16, 26);
+    BG_PALETTE[16 + 2]  = RGB8(224, 232, 244);
+    BG_PALETTE[16 + 3]  = RGB8(52, 198, 112);
+    BG_PALETTE[16 + 4]  = RGB8(228, 58, 60);
+    BG_PALETTE[16 + 5]  = RGB8(122, 138, 158);
+    BG_PALETTE[16 + 6]  = RGB8(178, 188, 202);
+    BG_PALETTE[16 + 7]  = RGB8(24, 32, 46);
     BG_PALETTE[16 + 8]  = RGB8(28, 78, 136);
-    BG_PALETTE[16 + 9]  = RGB8(242, 196, 76);
-    BG_PALETTE[16 + 10] = RGB8(40, 50, 70);
+    BG_PALETTE[16 + 9]  = RGB8(244, 202, 82);
+    BG_PALETTE[16 + 10] = RGB8(34, 44, 60);
+    BG_PALETTE[16 + 11] = RGB8(116, 236, 156); /* glossy progress bar top sheen */
 
-    /* Banks 2..10: Distinct rainy-noir ground, medium slate asphalt & masonry tints for all 9 districts */
-    static const u16 s_tint[AF_DISTRICT_COUNT][7] = {
-        { RGB8(108,118,132), RGB8( 86, 96,110), RGB8(62, 70, 84), RGB8(58,68,82), RGB8(42,50,62), RGB8(104,116,134), RGB8(72, 82, 98) }, /* DOWNTOWN: cool slate */
-        { RGB8(132,108, 84), RGB8(106, 84, 64), RGB8(78, 60, 46), RGB8(64,54,48), RGB8(48,40,36), RGB8(124, 76, 60), RGB8(88, 52, 42)  }, /* OLD ASHFALL: damp brick */
-        { RGB8( 74,110, 74), RGB8( 58, 90, 60), RGB8(44, 70, 48), RGB8(54,66,74), RGB8(38,48,56), RGB8(122, 84, 62), RGB8(88, 58, 42)  }, /* RESIDENTIAL: mossy suburb */
-        { RGB8( 48, 80, 54), RGB8( 34, 64, 42), RGB8(26, 48, 32), RGB8(48,60,54), RGB8(34,44,40), RGB8(108,102, 92), RGB8(74, 68, 60)  }, /* KRISH ESTATE: deep pine */
-        { RGB8(104, 96, 86), RGB8( 82, 76, 68), RGB8(60, 54, 50), RGB8(56,52,48), RGB8(40,36,34), RGB8(120, 74, 48), RGB8(82, 50, 34)  }, /* INDUSTRIAL: oil & rust */
-        { RGB8( 88,104,118), RGB8( 68, 84, 98), RGB8(48, 60, 72), RGB8(50,62,74), RGB8(34,44,54), RGB8(126, 80, 56), RGB8(82, 52, 40)  }, /* COMM PORT: steel dock */
-        { RGB8(144,132,102), RGB8(122,110, 84), RGB8(90, 84, 62), RGB8(56,66,74), RGB8(40,48,56), RGB8(132,108, 78), RGB8(94, 76, 54)  }, /* BEACH: twilight sand */
-        { RGB8(140,154,164), RGB8(114,130,140), RGB8(80, 98,108), RGB8(56,68,78), RGB8(40,50,58), RGB8(110,138,148), RGB8(72,102,114) }, /* HOSPITAL: icy medical */
-        { RGB8( 84, 92, 82), RGB8( 66, 74, 64), RGB8(48, 54, 48), RGB8(48,54,60), RGB8(34,38,44), RGB8(128,108, 64), RGB8(86, 72, 44)  }  /* AIRPORT: dark tarmac */
-    };
-
-    for (int bank = 0; bank < AF_DISTRICT_COUNT; ++bank) {
-        u16 *pal = &BG_PALETTE[(2 + bank) * 16];
-        dmaCopy(tileset_city_districts_tilesPal, pal, 32);
-        pal[0]  = RGB8(14, 18, 28);
-        pal[1]  = s_tint[bank][0];
-        pal[2]  = s_tint[bank][1];
-        pal[3]  = s_tint[bank][2];
-        pal[4]  = s_tint[bank][3];
-        pal[5]  = s_tint[bank][4];
-        pal[14] = s_tint[bank][5];
-        pal[15] = s_tint[bank][6];
+    /* Shared road kit (32..95) + shared features (96..111) + 9 district grounds (112..183) */
+    uint16_t kit_pal[256];
+    memset(kit_pal, 0, sizeof(kit_pal));
+    af_road_kit_fill_palette_rgb555(kit_pal);
+    for (int i = (int)AF_PAL_ROAD_BASE; i < (int)(AF_PAL_DIST_GROUND_BASE + AF_DISTRICT_COUNT * 8u); ++i) {
+        BG_PALETTE[i] = kit_pal[i];
     }
 }
 
@@ -688,28 +736,22 @@ static void flush_city_hud_to_vram(void) {
         }
     }
 
-    /* Row 0..1 cols 0..21: crisp small district/landmark/progress HUD */
-    for (int col = 0; col < 12; ++col) {
+    /* Compact reference HUD: Row 0 = district over open sky; Row 1 = 8-tile bar + short info */
+    for (int col = 0; col < AF_HUD_TEXT_COLS; ++col) {
         unsigned char ch = (unsigned char)s_hud_text[0][col];
         if (ch >= 'a' && ch <= 'z') ch = (unsigned char)(ch - ('a' - 'A'));
         if (ch < 32 || ch > 95) ch = ' ';
         sbb[col] = (u16)((AF_HUD_FONT_BASE + (u16)(ch - 32)) | pal);
     }
     for (int i = 0; i < AF_HUD_BAR_TILES; ++i) {
-        sbb[12 + i] = (u16)((AF_HUD_BAR_BASE + (u16)i) | pal);
+        sbb[32 + i] = (u16)((AF_HUD_BAR_BASE + (u16)i) | pal);
     }
-    for (int col = 20; col < AF_HUD_TEXT_COLS; ++col) {
-        unsigned char ch = (unsigned char)s_hud_text[0][col];
-        if (ch >= 'a' && ch <= 'z') ch = (unsigned char)(ch - ('a' - 'A'));
-        if (ch < 32 || ch > 95) ch = ' ';
-        sbb[col] = (u16)((AF_HUD_FONT_BASE + (u16)(ch - 32)) | pal);
-    }
-
-    for (int col = 0; col < AF_HUD_TEXT_COLS; ++col) {
+    sbb[32 + 8] = pal;
+    for (int col = 0; col < 15; ++col) {
         unsigned char ch = (unsigned char)s_hud_text[1][col];
         if (ch >= 'a' && ch <= 'z') ch = (unsigned char)(ch - ('a' - 'A'));
         if (ch < 32 || ch > 95) ch = ' ';
-        sbb[32 + col] = (u16)((AF_HUD_FONT_BASE + (u16)(ch - 32)) | pal);
+        sbb[32 + 9 + col] = (u16)((AF_HUD_FONT_BASE + (u16)(ch - 32)) | pal);
     }
 }
 
@@ -726,6 +768,21 @@ static void format_hud_line_padded(char dst[AF_HUD_TEXT_COLS + 1], const char *s
         dst[i++] = ' ';
     }
     dst[AF_HUD_TEXT_COLS] = '\0';
+}
+
+static int hud_append_str(char *dst, int pos, int max_len, const char *s) {
+    while (*s && pos < max_len) {
+        dst[pos++] = *s++;
+    }
+    return pos;
+}
+
+static int hud_append_2d(char *dst, int pos, int max_len, int v) {
+    if (v < 0) v = 0;
+    if (v > 99) v = 99;
+    if (pos < max_len) dst[pos++] = (char)('0' + (v / 10));
+    if (pos < max_len) dst[pos++] = (char)('0' + (v % 10));
+    return pos;
 }
 
 static void update_city_hud(const af_persp_vehicle_t *veh) {
@@ -745,36 +802,55 @@ static void update_city_hud(const af_persp_vehicle_t *veh) {
         }
     }
 
-    char line0[64];
-    char line1[64];
-    snprintf(line0, sizeof(line0), "%-12s", af_district_name(dist));
-
     const af_landmark_t *lm = af_city_nearest_landmark(px, py, 64);
-    if (lm) {
-        if (lm->tag == AF_INTERIOR_LOCKED_UNTIL_CHAPTER) {
-            snprintf(line1, sizeof(line1), "%-9s [LOCK%u]",
-                     lm->short_name, (unsigned)lm->unlock_chapter);
+    uint8_t lm_id = lm ? (uint8_t)(lm->id + 1u) : 0u;
+    uint32_t text_key = (((uint32_t)dist & 0x0Fu) << 28) |
+                        (((uint32_t)cx & 0x3Fu) << 22)   |
+                        (((uint32_t)cy & 0x3Fu) << 16)   |
+                        (((uint32_t)lm_id & 0x3Fu) << 10)|
+                        ((uint32_t)visited_count & 0x0Fu);
+    if (text_key != s_last_hud_text_key) {
+        char line1[32];
+        int p = 0;
+        if (lm) {
+            p = hud_append_str(line1, p, 31, lm->short_name);
+            if (lm->tag == AF_INTERIOR_LOCKED_UNTIL_CHAPTER) {
+                p = hud_append_str(line1, p, 31, " [LOCK");
+                if (lm->unlock_chapter >= 10u && p < 31) {
+                    line1[p++] = (char)('0' + (lm->unlock_chapter / 10u));
+                }
+                if (p < 31) line1[p++] = (char)('0' + (lm->unlock_chapter % 10u));
+                if (p < 31) line1[p++] = ']';
+            } else if (lm->tag != AF_INTERIOR_SCENERY) {
+                p = hud_append_str(line1, p, 31, " ");
+                p = hud_append_str(line1, p, 31, af_interior_tag_short(lm->tag));
+            }
         } else {
-            snprintf(line1, sizeof(line1), "%-10s %-9s",
-                     lm->short_name, af_interior_tag_short(lm->tag));
+            const af_road_def_t *road = af_city_road_at_chunk(cx, cy);
+            if (road) {
+                p = hud_append_str(line1, p, 31, road->code);
+                p = hud_append_str(line1, p, 31, ":");
+                p = hud_append_str(line1, p, 31, af_district_short_code(road->from));
+                p = hud_append_str(line1, p, 31, "->");
+                p = hud_append_str(line1, p, 31, af_district_short_code(road->to));
+            } else {
+                p = hud_append_str(line1, p, 31, "C(");
+                p = hud_append_2d(line1, p, 31, (int)cx);
+                p = hud_append_str(line1, p, 31, ",");
+                p = hud_append_2d(line1, p, 31, (int)cy);
+                p = hud_append_str(line1, p, 31, ") ");
+                if (p < 31) line1[p++] = (char)('0' + visited_count);
+                p = hud_append_str(line1, p, 31, "/9");
+            }
         }
-    } else {
-        const af_road_def_t *road = af_city_road_at_chunk(cx, cy);
-        if (road) {
-            snprintf(line1, sizeof(line1), "%s:%s->%s %02d,%02d",
-                     road->code, af_district_short_code(road->from),
-                     af_district_short_code(road->to), (int)cx, (int)cy);
-        } else {
-            snprintf(line1, sizeof(line1), "C(%02d,%02d) ZONE:%u/9",
-                     (int)cx, (int)cy, (unsigned)visited_count);
-        }
+        line1[p] = '\0';
+        format_hud_line_padded(s_hud_text[0], af_district_name(dist));
+        format_hud_line_padded(s_hud_text[1], line1);
+        s_last_hud_text_key = text_key;
     }
 
-    format_hud_line_padded(s_hud_text[0], line0);
-    format_hud_line_padded(s_hud_text[1], line1);
-
-    uint32_t mmap_key = (((uint32_t)(px >> 3) & 0xFFu) << 16) |
-                        (((uint32_t)(py >> 3) & 0xFFu) << 8)  |
+    uint32_t mmap_key = (((uint32_t)(px >> 3) & 0x3FFu) << 15) |
+                        (((uint32_t)(py >> 3) & 0x3FFu) << 5)  |
                         ((uint32_t)(veh->yaw >> 3) & 0x1Fu);
     if (mmap_key != s_last_minimap_key) {
         af_hud_render_minimap_4bpp(px, py, veh->yaw, &s_city_ring, s_hud_minimap_tiles);
@@ -828,21 +904,22 @@ static void emit_player_car_and_shadow(const af_persp_vehicle_t *veh, uint16_t *
     if (veh->steer < 0) car_tile = AF_OBJ_TILE_CAR_L;
     else if (veh->steer > 0) car_tile = AF_OBJ_TILE_CAR_R;
     int32_t bounce = (veh->speed_q8 != 0) ? (int32_t)((veh->tick >> 2) & 1u) : 0;
+    int32_t car_x  = 88 + (int32_t)veh->lean_px;
 
-    /* 64x32 pre-rendered 3D noir coupe centered at x=88..152, y=114..146 */
-    s_shadow_oam[*slot].attr0 = (u16)(ATTR0_COLOR_16 | ATTR0_WIDE | OBJ_Y((114 + bounce) & 0xFF));
-    s_shadow_oam[*slot].attr1 = (u16)(ATTR1_SIZE_64 | OBJ_X(88 & 0x1FF));
+    /* 64x32 pre-rendered 3D noir coupe centered at x=88..152, y=110..142 + responsive drift lean */
+    s_shadow_oam[*slot].attr0 = (u16)(ATTR0_COLOR_16 | ATTR0_WIDE | OBJ_Y((110 + bounce) & 0xFF));
+    s_shadow_oam[*slot].attr1 = (u16)(ATTR1_SIZE_64 | OBJ_X(car_x & 0x1FF));
     s_shadow_oam[*slot].attr2 = (u16)(OBJ_CHAR(car_tile) | OBJ_PALETTE(0) | OBJ_PRIORITY(1));
     (*slot)++;
 
-    /* Wide 64x16 continuous checkerboard oval shadow tightly below rear tires (y=135..151) */
-    s_shadow_oam[*slot].attr0 = (u16)(ATTR0_COLOR_16 | ATTR0_WIDE | OBJ_Y(135 & 0xFF));
-    s_shadow_oam[*slot].attr1 = (u16)(ATTR1_SIZE_32 | OBJ_X(88 & 0x1FF));
+    /* Wide 64x16 continuous checkerboard oval shadow tightly below rear tires (y=131..147) */
+    s_shadow_oam[*slot].attr0 = (u16)(ATTR0_COLOR_16 | ATTR0_WIDE | OBJ_Y(131 & 0xFF));
+    s_shadow_oam[*slot].attr1 = (u16)(ATTR1_SIZE_32 | OBJ_X(car_x & 0x1FF));
     s_shadow_oam[*slot].attr2 = (u16)(OBJ_CHAR(AF_OBJ_TILE_SHADOW) | OBJ_PALETTE(1) | OBJ_PRIORITY(1));
     (*slot)++;
 
-    s_shadow_oam[*slot].attr0 = (u16)(ATTR0_COLOR_16 | ATTR0_WIDE | OBJ_Y(135 & 0xFF));
-    s_shadow_oam[*slot].attr1 = (u16)(ATTR1_SIZE_32 | ATTR1_FLIP_X | OBJ_X(120 & 0x1FF));
+    s_shadow_oam[*slot].attr0 = (u16)(ATTR0_COLOR_16 | ATTR0_WIDE | OBJ_Y(131 & 0xFF));
+    s_shadow_oam[*slot].attr1 = (u16)(ATTR1_SIZE_32 | ATTR1_FLIP_X | OBJ_X((car_x + 32) & 0x1FF));
     s_shadow_oam[*slot].attr2 = (u16)(OBJ_CHAR(AF_OBJ_TILE_SHADOW) | OBJ_PALETTE(1) | OBJ_PRIORITY(1));
     (*slot)++;
 }
@@ -868,58 +945,132 @@ static void write_persp_scene_oam(const af_persp_vehicle_t *veh) {
         u16 shape;
         u16 size;
     } k_obj_bb_meta[AF_BILLBOARD_KIND_COUNT] = {
-        { AF_OBJ_TILE_BLDG,       ATTR0_TALL,   ATTR1_SIZE_64 }, /* BLDG */
-        { AF_OBJ_TILE_TREE,       ATTR0_TALL,   ATTR1_SIZE_64 }, /* TREE */
-        { AF_OBJ_TILE_LAMP,       ATTR0_TALL,   ATTR1_SIZE_32 }, /* LAMP */
-        { AF_OBJ_TILE_TOWER,      ATTR0_TALL,   ATTR1_SIZE_64 }, /* TOWER */
-        { AF_OBJ_TILE_PINE,       ATTR0_TALL,   ATTR1_SIZE_64 }, /* PINE */
-        { AF_OBJ_TILE_PALM,       ATTR0_TALL,   ATTR1_SIZE_64 }, /* PALM */
-        { AF_OBJ_TILE_BRICK,      ATTR0_TALL,   ATTR1_SIZE_64 }, /* BRICK */
-        { AF_OBJ_TILE_HOUSE,      ATTR0_TALL,   ATTR1_SIZE_64 }, /* HOUSE */
-        { AF_OBJ_TILE_CRANE,      ATTR0_TALL,   ATTR1_SIZE_64 }, /* CRANE */
-        { AF_OBJ_TILE_SMOKESTACK, ATTR0_TALL,   ATTR1_SIZE_64 }, /* SMOKESTACK */
-        { AF_OBJ_TILE_HANGAR,     ATTR0_TALL,   ATTR1_SIZE_64 }, /* HANGAR */
-        { AF_OBJ_TILE_CONTAINER,  ATTR0_SQUARE, ATTR1_SIZE_32 }, /* CONTAINER */
-        { AF_OBJ_TILE_HOSPITAL,   ATTR0_TALL,   ATTR1_SIZE_64 }, /* HOSPITAL */
-        { AF_OBJ_TILE_BEACON,     ATTR0_TALL,   ATTR1_SIZE_32 }  /* BEACON */
+        { AF_OBJ_TILE_BLDG,       ATTR0_SQUARE, ATTR1_SIZE_64 }, /* BLDG 64x64 */
+        { AF_OBJ_TILE_TREE,       ATTR0_TALL,   ATTR1_SIZE_64 }, /* TREE 32x64 */
+        { AF_OBJ_TILE_LAMP,       ATTR0_TALL,   ATTR1_SIZE_32 }, /* LAMP 16x32 */
+        { AF_OBJ_TILE_TOWER,      ATTR0_TALL,   ATTR1_SIZE_64 }, /* TOWER 32x64 */
+        { AF_OBJ_TILE_PINE,       ATTR0_TALL,   ATTR1_SIZE_64 }, /* PINE 32x64 */
+        { AF_OBJ_TILE_PALM,       ATTR0_TALL,   ATTR1_SIZE_64 }, /* PALM 32x64 */
+        { AF_OBJ_TILE_BRICK,      ATTR0_SQUARE, ATTR1_SIZE_64 }, /* BRICK 64x64 */
+        { AF_OBJ_TILE_HOUSE,      ATTR0_SQUARE, ATTR1_SIZE_64 }, /* HOUSE 64x64 */
+        { AF_OBJ_TILE_CRANE,      ATTR0_TALL,   ATTR1_SIZE_64 }, /* CRANE 32x64 */
+        { AF_OBJ_TILE_SMOKESTACK, ATTR0_TALL,   ATTR1_SIZE_64 }, /* SMOKESTACK 32x64 */
+        { AF_OBJ_TILE_HANGAR,     ATTR0_SQUARE, ATTR1_SIZE_64 }, /* HANGAR 64x64 */
+        { AF_OBJ_TILE_CONTAINER,  ATTR0_SQUARE, ATTR1_SIZE_32 }, /* CONTAINER 32x32 */
+        { AF_OBJ_TILE_HOSPITAL,         ATTR0_SQUARE, ATTR1_SIZE_64 }, /* HOSPITAL 64x64 */
+        { AF_OBJ_TILE_BEACON,           ATTR0_TALL,   ATTR1_SIZE_32 }, /* BEACON 16x32 */
+        { AF_OBJ_TILE_HERO_CAFE,        ATTR0_SQUARE, ATTR1_SIZE_64 }, /* HERO CAFE 64x64 */
+        { AF_OBJ_TILE_HERO_ORPHANAGE,   ATTR0_SQUARE, ATTR1_SIZE_64 }, /* HERO ORPHANAGE 64x64 */
+        { AF_OBJ_TILE_HERO_ESTATE_GATE, ATTR0_SQUARE, ATTR1_SIZE_64 }, /* HERO ESTATE GATE 64x64 */
+        { AF_OBJ_TILE_HERO_FOUNTAIN,    ATTR0_SQUARE, ATTR1_SIZE_32 }, /* HERO FOUNTAIN 32x32 */
+        { AF_OBJ_TILE_KIOSK,            ATTR0_SQUARE, ATTR1_SIZE_32 }, /* KIOSK 32x32 */
+        { AF_OBJ_TILE_BARRIER,          ATTR0_WIDE,   ATTR1_SIZE_32 }  /* BARRIER 32x16 */
     };
 
     af_persp_billboard_t bbs[AF_PERSP_MAX_BILLBOARDS];
     uint16_t nb = af_persp_collect_billboards(veh, bbs, AF_PERSP_MAX_BILLBOARDS);
 
-    /* Collect visible billboards front-to-back relative to OAM slot order + car at z=54 */
+    af_life_sprite_t life[AF_STREET_LIFE_TOTAL];
+    uint16_t nl = af_street_life_collect_sprites(&s_street_life, veh, life, AF_STREET_LIFE_TOTAL);
+
+    static const u16 k_car_tiles[3] = {
+        AF_OBJ_TILE_TRAFFIC_TAXI, AF_OBJ_TILE_TRAFFIC_SEDAN, AF_OBJ_TILE_TRAFFIC_VAN
+    };
+    static const u16 k_ped_tiles[3] = {
+        AF_OBJ_TILE_PED_COAT, AF_OBJ_TILE_PED_UMBRELLA, AF_OBJ_TILE_PED_JACKET
+    };
+
+    /* Merge static billboards + dynamic traffic/peds into one unified nearest-first depth list */
+    typedef struct {
+        int32_t  depth_z;
+        int32_t  obj_x;
+        int32_t  obj_y;
+        uint16_t scale_pa_q8;
+        u16      tile_base;
+        u16      shape;
+        u16      size;
+        uint8_t  pal_bank;
+        uint8_t  native_w;
+        uint8_t  native_h;
+        uint8_t  flip_x;
+    } draw_item_t;
+
+    draw_item_t draw_list[AF_PERSP_MAX_BILLBOARDS + AF_STREET_LIFE_TOTAL];
+    uint16_t nd = 0u;
+    for (uint16_t i = 0; i < nb; ++i) {
+        const af_persp_billboard_t *bb = &bbs[i];
+        bool has_right_depth_wall = (bb->kind == AF_BILLBOARD_BLDG ||
+                                     bb->kind == AF_BILLBOARD_BRICK ||
+                                     bb->kind == AF_BILLBOARD_HOUSE ||
+                                     bb->kind == AF_BILLBOARD_HERO_ORPHANAGE ||
+                                     bb->kind == AF_BILLBOARD_HERO_CAFE);
+        draw_list[nd].depth_z     = bb->depth_z;
+        draw_list[nd].obj_x       = bb->obj_x;
+        draw_list[nd].obj_y       = bb->obj_y;
+        draw_list[nd].scale_pa_q8 = bb->scale_pa_q8;
+        draw_list[nd].tile_base   = k_obj_bb_meta[bb->kind].tile_base;
+        draw_list[nd].shape       = k_obj_bb_meta[bb->kind].shape;
+        draw_list[nd].size        = k_obj_bb_meta[bb->kind].size;
+        draw_list[nd].pal_bank    = bb->pal_bank;
+        draw_list[nd].native_w    = bb->native_w;
+        draw_list[nd].native_h    = bb->native_h;
+        /* True 1-point perspective: mirror depth wall inward for right-side buildings at 0 extra VRAM */
+        draw_list[nd].flip_x      = (has_right_depth_wall && bb->screen_x >= (AF_SCREEN_W / 2)) ? 1u : 0u;
+        nd++;
+    }
+    for (uint16_t i = 0; i < nl; ++i) {
+        const af_life_sprite_t *lf = &life[i];
+        draw_list[nd].depth_z     = lf->depth_z;
+        draw_list[nd].obj_x       = lf->obj_x;
+        draw_list[nd].obj_y       = lf->obj_y;
+        draw_list[nd].scale_pa_q8 = lf->scale_pa_q8;
+        draw_list[nd].tile_base   = lf->is_car ? k_car_tiles[lf->variant % 3u] : k_ped_tiles[lf->variant % 3u];
+        draw_list[nd].shape       = lf->is_car ? ATTR0_WIDE : ATTR0_TALL;
+        draw_list[nd].size        = ATTR1_SIZE_32; /* 32x16 wide car, 16x32 tall pedestrian */
+        draw_list[nd].pal_bank    = lf->pal_bank;
+        draw_list[nd].native_w    = lf->native_w;
+        draw_list[nd].native_h    = lf->native_h;
+        draw_list[nd].flip_x      = 0u;
+        nd++;
+    }
+    /* Sort nearest-first (ascending depth_z) for GBA OAM priority */
+    for (uint16_t i = 1; i < nd; ++i) {
+        draw_item_t key = draw_list[i];
+        int32_t j = (int32_t)i - 1;
+        while (j >= 0 && draw_list[j].depth_z > key.depth_z) {
+            draw_list[j + 1] = draw_list[j];
+            j--;
+        }
+        draw_list[j + 1] = key;
+    }
+
     bool car_emitted = false;
     uint16_t aff_idx = 0;
     OBJAFFINE *aff = (OBJAFFINE *)s_shadow_oam;
 
-    /* nb is sorted back-to-front (largest z at 0, closest z at nb-1); iterate nearest-first for OAM slots! */
-    for (int32_t k = (int32_t)nb - 1; k >= 0 && slot < AF_OAM_COUNT - 3; --k) {
-        const af_persp_billboard_t *bb = &bbs[k];
+    for (uint16_t k = 0; k < nd && slot < AF_OAM_COUNT - 3; ++k) {
+        const draw_item_t *it = &draw_list[k];
 
-        if (!car_emitted && bb->depth_z >= AF_PERSP_EYE_BACK_PX) {
+        if (!car_emitted && it->depth_z >= AF_PERSP_CAR_Z) {
             emit_player_car_and_shadow(veh, &slot);
             car_emitted = true;
         }
 
-        int32_t box_w = (int32_t)bb->native_w * 2;
-        int32_t box_h = (int32_t)bb->native_h * 2;
-        if (bb->obj_x + box_w <= 0 || bb->obj_x >= AF_SCREEN_W ||
-            bb->obj_y + box_h <= 0 || bb->obj_y >= AF_SCREEN_H || aff_idx >= 32) {
+        int32_t box_w = (int32_t)it->native_w * 2;
+        int32_t box_h = (int32_t)it->native_h * 2;
+        if (it->obj_x + box_w <= 0 || it->obj_x >= AF_SCREEN_W ||
+            it->obj_y + box_h <= 0 || it->obj_y >= AF_SCREEN_H || aff_idx >= 32) {
             continue;
         }
 
-        aff[aff_idx].pa = (s16)bb->scale_pa_q8;
+        aff[aff_idx].pa = it->flip_x ? (s16)(-(int32_t)it->scale_pa_q8) : (s16)it->scale_pa_q8;
         aff[aff_idx].pb = 0;
         aff[aff_idx].pc = 0;
-        aff[aff_idx].pd = (s16)bb->scale_pa_q8;
+        aff[aff_idx].pd = (s16)it->scale_pa_q8;
 
-        u16 shape = k_obj_bb_meta[bb->kind].shape;
-        u16 size  = k_obj_bb_meta[bb->kind].size;
-        u16 tbase = k_obj_bb_meta[bb->kind].tile_base;
-
-        s_shadow_oam[slot].attr0 = (u16)(ATTR0_COLOR_16 | shape | ATTR0_ROTSCALE_DOUBLE | OBJ_Y(bb->obj_y & 0xFF));
-        s_shadow_oam[slot].attr1 = (u16)(size | ATTR1_ROTDATA(aff_idx) | OBJ_X(bb->obj_x & 0x1FF));
-        s_shadow_oam[slot].attr2 = (u16)(OBJ_CHAR(tbase) | OBJ_PALETTE(bb->pal_bank) | OBJ_PRIORITY(1));
+        s_shadow_oam[slot].attr0 = (u16)(ATTR0_COLOR_16 | it->shape | ATTR0_ROTSCALE_DOUBLE | OBJ_Y(it->obj_y & 0xFF));
+        s_shadow_oam[slot].attr1 = (u16)(it->size | ATTR1_ROTDATA(aff_idx) | OBJ_X(it->obj_x & 0x1FF));
+        s_shadow_oam[slot].attr2 = (u16)(OBJ_CHAR(it->tile_base) | OBJ_PALETTE(it->pal_bank) | OBJ_PRIORITY(1));
         slot++;
         aff_idx++;
     }
@@ -927,10 +1078,14 @@ static void write_persp_scene_oam(const af_persp_vehicle_t *veh) {
     if (!car_emitted) {
         emit_player_car_and_shadow(veh, &slot);
     }
+    if (slot > s_peak_oam_count) {
+        s_peak_oam_count = slot;
+    }
 }
 
 static void load_city_world_graphics(void) {
-    irqDisable(IRQ_HBLANK);
+    irqDisable(IRQ_VCOUNT | IRQ_HBLANK);
+    af_city_prewarm_cache();
     VBlankIntrWait();
 
     for (int i = 0; i < 256; ++i) {
@@ -941,12 +1096,12 @@ static void load_city_world_graphics(void) {
     init_city_palettes();
     dmaCopy(veh_noir_sedan_center_64x32Pal, &SPRITE_PALETTE[0 * 16], 32);
     dmaCopy(prop_car_shadow_32x16Pal,       &SPRITE_PALETTE[1 * 16], 32);
-    dmaCopy(prop_billboard_bldg_32x64Pal,   &SPRITE_PALETTE[2 * 16], 32);
+    dmaCopy(prop_billboard_bldg_64x64Pal,   &SPRITE_PALETTE[2 * 16], 32);
     dmaCopy(prop_billboard_tree_32x64Pal,   &SPRITE_PALETTE[3 * 16], 32);
     dmaCopy(prop_noir_lamp_16x32Pal,        &SPRITE_PALETTE[4 * 16], 32);
-    dmaCopy(prop_billboard_brick_32x64Pal,  &SPRITE_PALETTE[5 * 16], 32);
+    dmaCopy(prop_billboard_brick_64x64Pal,  &SPRITE_PALETTE[5 * 16], 32);
     dmaCopy(prop_billboard_crane_32x64Pal,  &SPRITE_PALETTE[6 * 16], 32);
-    dmaCopy(prop_billboard_hospital_32x64Pal,&SPRITE_PALETTE[7 * 16], 32);
+    dmaCopy(prop_billboard_hospital_64x64Pal,&SPRITE_PALETTE[7 * 16], 32);
     SPRITE_PALETTE[8 * 16 + 1] = RGB8(136, 162, 192);
     SPRITE_PALETTE[8 * 16 + 2] = RGB8(192, 214, 236);
 
@@ -955,8 +1110,9 @@ static void load_city_world_graphics(void) {
     u32 *cbb0 = (u32 *)CHAR_BASE_BLOCK(0);
     dmaCopy(tileset_sky_noir_tilesTiles, &cbb0[0], tileset_sky_noir_tilesTilesLen);
     dmaCopy(init_sky->tiles, &cbb0[AF_SKY_SLOT0_TILE_BASE * 8u], init_sky->tile_count * 32u);
-    expand_4bpp_city_tiles_to_8bpp();
+    upload_road_kit_8bpp();
     init_hud_font_cbb2();
+    init_debug_map_vram();
 
     /* BG1 sky map into SBB 24: rows 0..3 overcast storm, rows 4..8 district skyline strip */
     u16 *sbb24 = (u16 *)SCREEN_BASE_BLOCK(24);
@@ -975,25 +1131,37 @@ static void load_city_world_graphics(void) {
     }
     init_hud_gauge_map_slots();
 
-    /* OBJ sprite tiles (all 14 district prop sets + 64x32 car/shadow/rain = ~16 KB / 32 KB VRAM) */
+    /* OBJ sprite tiles (64x64 hero blocks + 32x64 props + 64x32 coupe = ~20.6 KB / 32 KB VRAM) */
     dmaCopy(veh_noir_sedan_center_64x32Tiles,  &SPRITE_GFX[AF_OBJ_TILE_CAR_C * 16u],      veh_noir_sedan_center_64x32TilesLen);
     dmaCopy(veh_noir_sedan_left_64x32Tiles,    &SPRITE_GFX[AF_OBJ_TILE_CAR_L * 16u],      veh_noir_sedan_left_64x32TilesLen);
     dmaCopy(veh_noir_sedan_right_64x32Tiles,   &SPRITE_GFX[AF_OBJ_TILE_CAR_R * 16u],      veh_noir_sedan_right_64x32TilesLen);
     dmaCopy(prop_car_shadow_32x16Tiles,        &SPRITE_GFX[AF_OBJ_TILE_SHADOW * 16u],     prop_car_shadow_32x16TilesLen);
-    dmaCopy(prop_billboard_bldg_32x64Tiles,    &SPRITE_GFX[AF_OBJ_TILE_BLDG * 16u],       prop_billboard_bldg_32x64TilesLen);
+    dmaCopy(prop_billboard_bldg_64x64Tiles,    &SPRITE_GFX[AF_OBJ_TILE_BLDG * 16u],       prop_billboard_bldg_64x64TilesLen);
+    dmaCopy(prop_billboard_brick_64x64Tiles,   &SPRITE_GFX[AF_OBJ_TILE_BRICK * 16u],      prop_billboard_brick_64x64TilesLen);
+    dmaCopy(prop_billboard_house_64x64Tiles,   &SPRITE_GFX[AF_OBJ_TILE_HOUSE * 16u],      prop_billboard_house_64x64TilesLen);
+    dmaCopy(prop_billboard_hospital_64x64Tiles,&SPRITE_GFX[AF_OBJ_TILE_HOSPITAL * 16u],   prop_billboard_hospital_64x64TilesLen);
+    dmaCopy(prop_billboard_hangar_64x64Tiles,  &SPRITE_GFX[AF_OBJ_TILE_HANGAR * 16u],     prop_billboard_hangar_64x64TilesLen);
     dmaCopy(prop_billboard_tree_32x64Tiles,    &SPRITE_GFX[AF_OBJ_TILE_TREE * 16u],       prop_billboard_tree_32x64TilesLen);
     dmaCopy(prop_billboard_tower_32x64Tiles,   &SPRITE_GFX[AF_OBJ_TILE_TOWER * 16u],      prop_billboard_tower_32x64TilesLen);
     dmaCopy(prop_billboard_pine_32x64Tiles,    &SPRITE_GFX[AF_OBJ_TILE_PINE * 16u],       prop_billboard_pine_32x64TilesLen);
     dmaCopy(prop_billboard_palm_32x64Tiles,    &SPRITE_GFX[AF_OBJ_TILE_PALM * 16u],       prop_billboard_palm_32x64TilesLen);
-    dmaCopy(prop_billboard_brick_32x64Tiles,   &SPRITE_GFX[AF_OBJ_TILE_BRICK * 16u],      prop_billboard_brick_32x64TilesLen);
-    dmaCopy(prop_billboard_house_32x64Tiles,   &SPRITE_GFX[AF_OBJ_TILE_HOUSE * 16u],      prop_billboard_house_32x64TilesLen);
     dmaCopy(prop_billboard_crane_32x64Tiles,   &SPRITE_GFX[AF_OBJ_TILE_CRANE * 16u],      prop_billboard_crane_32x64TilesLen);
     dmaCopy(prop_billboard_smokestack_32x64Tiles,&SPRITE_GFX[AF_OBJ_TILE_SMOKESTACK * 16u],prop_billboard_smokestack_32x64TilesLen);
-    dmaCopy(prop_billboard_hangar_32x64Tiles,  &SPRITE_GFX[AF_OBJ_TILE_HANGAR * 16u],     prop_billboard_hangar_32x64TilesLen);
-    dmaCopy(prop_billboard_hospital_32x64Tiles,&SPRITE_GFX[AF_OBJ_TILE_HOSPITAL * 16u],   prop_billboard_hospital_32x64TilesLen);
     dmaCopy(prop_billboard_container_32x32Tiles,&SPRITE_GFX[AF_OBJ_TILE_CONTAINER * 16u], prop_billboard_container_32x32TilesLen);
     dmaCopy(prop_noir_lamp_16x32Tiles,         &SPRITE_GFX[AF_OBJ_TILE_LAMP * 16u],       prop_noir_lamp_16x32TilesLen);
     dmaCopy(prop_beacon_pole_16x32Tiles,       &SPRITE_GFX[AF_OBJ_TILE_BEACON * 16u],     prop_beacon_pole_16x32TilesLen);
+    dmaCopy(prop_hero_cafe_64x64Tiles,         &SPRITE_GFX[AF_OBJ_TILE_HERO_CAFE * 16u],        prop_hero_cafe_64x64TilesLen);
+    dmaCopy(prop_hero_orphanage_64x64Tiles,    &SPRITE_GFX[AF_OBJ_TILE_HERO_ORPHANAGE * 16u],   prop_hero_orphanage_64x64TilesLen);
+    dmaCopy(prop_hero_estate_gate_64x64Tiles,  &SPRITE_GFX[AF_OBJ_TILE_HERO_ESTATE_GATE * 16u], prop_hero_estate_gate_64x64TilesLen);
+    dmaCopy(prop_hero_fountain_32x32Tiles,     &SPRITE_GFX[AF_OBJ_TILE_HERO_FOUNTAIN * 16u],    prop_hero_fountain_32x32TilesLen);
+    dmaCopy(prop_billboard_kiosk_32x32Tiles,   &SPRITE_GFX[AF_OBJ_TILE_KIOSK * 16u],            prop_billboard_kiosk_32x32TilesLen);
+    dmaCopy(prop_clutter_barrier_32x16Tiles,   &SPRITE_GFX[AF_OBJ_TILE_BARRIER * 16u],          prop_clutter_barrier_32x16TilesLen);
+    dmaCopy(veh_traffic_taxi_32x16Tiles,       &SPRITE_GFX[AF_OBJ_TILE_TRAFFIC_TAXI * 16u],     veh_traffic_taxi_32x16TilesLen);
+    dmaCopy(veh_traffic_sedan_32x16Tiles,      &SPRITE_GFX[AF_OBJ_TILE_TRAFFIC_SEDAN * 16u],    veh_traffic_sedan_32x16TilesLen);
+    dmaCopy(veh_traffic_van_32x16Tiles,        &SPRITE_GFX[AF_OBJ_TILE_TRAFFIC_VAN * 16u],      veh_traffic_van_32x16TilesLen);
+    dmaCopy(char_ped_coat_16x32Tiles,          &SPRITE_GFX[AF_OBJ_TILE_PED_COAT * 16u],         char_ped_coat_16x32TilesLen);
+    dmaCopy(char_ped_umbrella_16x32Tiles,      &SPRITE_GFX[AF_OBJ_TILE_PED_UMBRELLA * 16u],     char_ped_umbrella_16x32TilesLen);
+    dmaCopy(char_ped_jacket_16x32Tiles,        &SPRITE_GFX[AF_OBJ_TILE_PED_JACKET * 16u],       char_ped_jacket_16x32TilesLen);
     init_noir_rain_obj_tiles();
 
     flush_affine_writes_to_vram();
@@ -1024,12 +1192,17 @@ static void load_city_world_graphics(void) {
 
     REG_DISPCNT = MODE_1 | BG0_ENABLE | BG1_ENABLE | BG2_ENABLE | OBJ_ENABLE | OBJ_1D_MAP | WIN0_ENABLE;
 
+    irqSet(IRQ_VCOUNT, persp_vcount_isr);
     irqSet(IRQ_HBLANK, persp_hblank_isr);
-    irqEnable(IRQ_HBLANK);
+    REG_DISPSTAT = (u16)((REG_DISPSTAT & 0x00FFu) | (u16)VCOUNT(AF_PERSP_HORIZON_Y - 2u));
+    irqEnable(IRQ_VCOUNT | IRQ_HBLANK);
+    if (REG_VCOUNT < (AF_PERSP_HORIZON_Y - 2u) || REG_VCOUNT >= (AF_SCREEN_H - 1u)) {
+        REG_IE &= (u16)~IRQ_HBLANK;
+    }
 }
 
 static void enter_title_scene(const af_story_state_t *story) {
-    irqDisable(IRQ_HBLANK);
+    irqDisable(IRQ_VCOUNT | IRQ_HBLANK);
     REG_BLDCNT   = 0;
     REG_BLDALPHA = 0;
     VBlankIntrWait();
@@ -1047,10 +1220,246 @@ static void enter_title_scene(const af_story_state_t *story) {
     iprintf("\x1b[4;1H30 FPS | Mode 1 | Q24.8");
     iprintf("\x1b[6;1HChapter: %d / %d", story->current_chapter, AF_MAX_CHAPTERS);
     iprintf("\x1b[9;1HA/START: Perspective City");
-    iprintf("\x1b[11;1HR: Pseudo-3D Layered Street");
-    iprintf("\x1b[13;1HB: Stage 4 Test Room");
-    iprintf("\x1b[15;1HUp/L/R: Drive | L: Rain");
-    iprintf("\x1b[17;1HSELECT: Return to Title");
+    iprintf("\x1b[11;1HL: Ch.1 The Last Cup (Cafe)");
+    iprintf("\x1b[13;1HR: Pseudo-3D Layered Street");
+    iprintf("\x1b[15;1HB: Stage 4 Test Room");
+    iprintf("\x1b[17;1HSEL:Map | SEL+ST:Title");
+}
+
+static void ch1_write_str(u16 *sbb, int row, int col, const char *s, u16 pal) {
+    if (!s) return;
+    for (int i = 0; s[i] != '\0' && (col + i) < 30; ++i) {
+        unsigned char c = (unsigned char)s[i];
+        if (c >= 'a' && c <= 'z') c = (unsigned char)(c - ('a' - 'A'));
+        if (c < 32 || c > 95) c = ' ';
+        sbb[row * 32 + col + i] = (u16)((AF_HUD_FONT_BASE + (u16)(c - 32)) | pal);
+    }
+}
+
+static void ch1_flush_ui_sbb26(const af_ch1_state_t *ch, const af_story_state_t *story, const af_player_t *arjun) {
+    u16 *sbb = (u16 *)SCREEN_BASE_BLOCK(26);
+    u16 pal = (u16)CHAR_PALETTE(1);
+    u16 box_tile = (u16)(AF_HUD_SOLID_BG_TILE | pal);
+    for (int i = 0; i < 1024; ++i) {
+        sbb[i] = 0;
+    }
+
+    /* Compact top status strip */
+    char hdr[32];
+    hdr[0] = 'C'; hdr[1] = 'L'; hdr[2] = 'U'; hdr[3] = 'E'; hdr[4] = 'S'; hdr[5] = ':';
+    hdr[6] = (char)('0' + af_ch1_clues_found_count(story));
+    hdr[7] = '/'; hdr[8] = '6'; hdr[9] = ' '; hdr[10] = ' ';
+    hdr[11] = 'R'; hdr[12] = ':'; hdr[13] = 'N'; hdr[14] = 'B'; hdr[15] = ' ';
+    hdr[16] = 'B'; hdr[17] = ':'; hdr[18] = 'A'; hdr[19] = 'C'; hdr[20] = 'C';
+    hdr[21] = '\0';
+    ch1_write_str(sbb, 0, 1, hdr, pal);
+
+    if (ch->mode == AF_CH1_MODE_EXPLORE) {
+        int32_t cx = AF_FIXED_TO_INT(arjun->x) + arjun->w / 2;
+        int32_t cy = AF_FIXED_TO_INT(arjun->y) + arjun->h / 2;
+        int32_t hs = af_ch1_nearest_hotspot(cx, cy, 0);
+        if (hs >= 0) {
+            const af_ch1_hotspot_t *h = &af_ch1_hotspots()[hs];
+            for (int c = 1; c < 29; ++c) sbb[18 * 32 + c] = box_tile;
+            ch1_write_str(sbb, 18, 2, "A:", pal);
+            ch1_write_str(sbb, 18, 4, h->label, pal);
+        }
+        return;
+    }
+
+    if (ch->mode == AF_CH1_MODE_NOTEBOOK) {
+        for (int r = 2; r < 17; ++r) {
+            for (int c = 1; c < 29; ++c) {
+                sbb[r * 32 + c] = box_tile;
+            }
+        }
+        ch1_write_str(sbb, 3, 3, "EVIDENCE NOTEBOOK (CH.1)", pal);
+        const af_ch1_clue_entry_t *clues = af_ch1_clues();
+        for (int i = 0; i < AF_CH1_CLUE_COUNT; ++i) {
+            bool found = (story->clues_discovered_mask & (1u << i)) != 0u;
+            int row = 5 + i * 2;
+            ch1_write_str(sbb, row, 2, (i == (int)ch->notebook_cursor) ? ">" : " ", pal);
+            ch1_write_str(sbb, row, 3, clues[i].id_str, pal);
+            ch1_write_str(sbb, row, 12, found ? clues[i].short_txt : "NOT FOUND YET", pal);
+        }
+        return;
+    }
+
+    if (ch->mode == AF_CH1_MODE_ACCUSE) {
+        for (int r = 10; r < 19; ++r) {
+            for (int c = 1; c < 29; ++c) {
+                sbb[r * 32 + c] = box_tile;
+            }
+        }
+        ch1_write_str(sbb, 11, 2, "ACCUSE CULPRIT (WRONG:", pal);
+        char wn[2] = { (char)('0' + story->wrong_deductions_ch), '\0' };
+        ch1_write_str(sbb, 11, 24, wn, pal);
+        ch1_write_str(sbb, 11, 25, "/2)", pal);
+        for (int i = 0; i < AF_CH1_SUSPECT_COUNT; ++i) {
+            ch1_write_str(sbb, 13 + i, 3, (i == (int)ch->suspect_cursor) ? ">" : " ", pal);
+            ch1_write_str(sbb, 13 + i, 5, af_ch1_suspect_name((uint8_t)i), pal);
+        }
+        ch1_write_str(sbb, 18, 2, "U/D:PICK A:ACCUSE B:BACK", pal);
+        return;
+    }
+
+    /* INTRO / DIALOGUE / SOLVED bottom box */
+    for (int r = 14; r < 19; ++r) {
+        for (int c = 1; c < 29; ++c) {
+            sbb[r * 32 + c] = box_tile;
+        }
+    }
+    ch1_write_str(sbb, 15, 2, ch->banner_speaker, pal);
+    ch1_write_str(sbb, 16, 2, ch->banner_line1, pal);
+    ch1_write_str(sbb, 17, 2, ch->banner_line2, pal);
+}
+
+static void write_ch1_cafe_oam(const af_ch1_state_t *ch, const af_player_t *arjun, uint32_t tick) {
+    clear_shadow_oam();
+    uint16_t slot = 0;
+    int32_t ax = AF_FIXED_TO_INT(arjun->x) - 2;
+    int32_t ay = AF_FIXED_TO_INT(arjun->y) - 18;
+    u16 hflip = (arjun->facing == AF_DIR_LEFT) ? ATTR1_FLIP_X : 0;
+
+    /* Arjun */
+    s_shadow_oam[slot].attr0 = (u16)(ATTR0_COLOR_16 | ATTR0_TALL | OBJ_Y(ay & 0xFF));
+    s_shadow_oam[slot].attr1 = (u16)(ATTR1_SIZE_32 | hflip | OBJ_X(ax & 0x1FF));
+    s_shadow_oam[slot].attr2 = (u16)(OBJ_CHAR(0) | OBJ_PALETTE(0) | OBJ_PRIORITY(1));
+    slot++;
+
+    /* Witnesses & allies (reuse existing loaded sprites cleanly) */
+    static const struct { int16_t x, y; u16 tile; u16 pal; } k_cast[] = {
+        {  76,  62, 16, 1 }, /* Rani */
+        {  38,  98, 24, 2 }, /* Kiran */
+        { 188,  94, 32, 3 }, /* Girl (25) */
+        { 112,  22, 40, 4 }, /* Boy 1 / Counter */
+        { 186,  34, 40, 4 }, /* Boy 2 / Staff */
+    };
+    for (int i = 0; i < 5; ++i) {
+        s_shadow_oam[slot].attr0 = (u16)(ATTR0_COLOR_16 | ATTR0_TALL | OBJ_Y(k_cast[i].y & 0xFF));
+        s_shadow_oam[slot].attr1 = (u16)(ATTR1_SIZE_32 | OBJ_X(k_cast[i].x & 0x1FF));
+        s_shadow_oam[slot].attr2 = (u16)(OBJ_CHAR(k_cast[i].tile) | OBJ_PALETTE(k_cast[i].pal) | OBJ_PRIORITY(1));
+        slot++;
+    }
+
+    /* Pulsing uninspected hotspot markers (8x8 cursor tile @ 48) — explore mode only */
+    if (ch->mode == AF_CH1_MODE_EXPLORE && ((tick >> 4) & 1u) == 0u) {
+        const af_ch1_hotspot_t *hs = af_ch1_hotspots();
+        for (int i = 0; i < AF_CH1_HOTSPOT_COUNT; ++i) {
+            if (ch->hotspots_mask & (1u << i)) continue;
+            s_shadow_oam[slot].attr0 = (u16)(ATTR0_COLOR_16 | ATTR0_SQUARE | OBJ_Y((hs[i].py - 4) & 0xFF));
+            s_shadow_oam[slot].attr1 = (u16)(ATTR1_SIZE_8 | OBJ_X((hs[i].px - 4) & 0x1FF));
+            s_shadow_oam[slot].attr2 = (u16)(OBJ_CHAR(48) | OBJ_PALETTE(5) | OBJ_PRIORITY(0));
+            slot++;
+        }
+    }
+}
+
+static void load_ch1_cafe_graphics(void) {
+    irqDisable(IRQ_VCOUNT | IRQ_HBLANK);
+    REG_BLDCNT = 0;
+    REG_BLDALPHA = 0;
+    REG_WININ = 0;
+    REG_WINOUT = 0;
+    VBlankIntrWait();
+
+    for (int i = 0; i < 256; ++i) {
+        BG_PALETTE[i] = 0;
+        SPRITE_PALETTE[i] = 0;
+    }
+
+    /* Warm rainy-noir Downtown Cafe palette (Bank 0) */
+    BG_PALETTE[0] = RGB8(24, 22, 26);
+    BG_PALETTE[1] = RGB8(58, 46, 38);   /* dark cafe wood plank */
+    BG_PALETTE[2] = RGB8(74, 58, 48);   /* mid cafe wood plank */
+    BG_PALETTE[3] = RGB8(34, 42, 54);   /* rain-blue wall/window */
+    BG_PALETTE[4] = RGB8(56, 72, 92);   /* wall trim / window glow */
+    BG_PALETTE[5] = RGB8(116, 78, 44);  /* oak counter / table top */
+    BG_PALETTE[6] = RGB8(152, 108, 62); /* counter highlight */
+    BG_PALETTE[7] = RGB8(82, 42, 44);   /* muted noir rug dark */
+    BG_PALETTE[8] = RGB8(112, 56, 54);  /* muted noir rug light */
+
+    /* UI Dialogue / Notebook palette (Bank 1) */
+    BG_PALETTE[16 + 0] = 0;
+    BG_PALETTE[16 + 1] = RGB8(14, 18, 28);
+    BG_PALETTE[16 + 2] = RGB8(236, 240, 248);
+
+    /* OBJ palettes */
+    dmaCopy(char_arjun_16x32Pal,      &SPRITE_PALETTE[0 * 16], 32);
+    dmaCopy(char_npc_16x32Pal,        &SPRITE_PALETTE[1 * 16], 32);
+    dmaCopy(char_ped_coat_16x32Pal,   &SPRITE_PALETTE[2 * 16], 32);
+    dmaCopy(char_ped_umbrella_16x32Pal,&SPRITE_PALETTE[3 * 16], 32);
+    dmaCopy(char_ped_jacket_16x32Pal, &SPRITE_PALETTE[4 * 16], 32);
+    SPRITE_PALETTE[5 * 16 + 1] = RGB8(248, 206, 62);
+    SPRITE_PALETTE[5 * 16 + 2] = RGB8(255, 242, 180);
+
+    static const char *cafe_floor[8] = {
+        "11111111","22221222","22221222","22221222",
+        "11111111","22212222","22212222","22212222"
+    };
+    static const char *cafe_wall[8] = {
+        "33333333","34444443","34333343","34333343",
+        "34444443","33333333","33333333","44444444"
+    };
+    static const char *cafe_counter[8] = {
+        "66666666","55555555","56555655","55555555",
+        "11111111","15151515","11111111","11111111"
+    };
+    static const char *cafe_rug[8] = {
+        "78787878","87878787","78787878","87878787",
+        "78787878","87878787","78787878","87878787"
+    };
+    static const char *dot_8x8[8] = {
+        "00022000","00211200","02122120","21222212",
+        "21222212","02122120","00211200","00022000"
+    };
+
+    u32 *cbb0 = (u32 *)CHAR_BASE_BLOCK(0);
+    pack_4bpp_tile(&cbb0[0 * 8], cafe_floor);
+    pack_4bpp_tile(&cbb0[1 * 8], cafe_wall);
+    pack_4bpp_tile(&cbb0[2 * 8], cafe_counter);
+    pack_4bpp_tile(&cbb0[3 * 8], cafe_rug);
+
+    init_hud_font_cbb2();
+    u32 *cbb2 = (u32 *)CHAR_BASE_BLOCK(2);
+    /* Make font glyph background opaque dark navy (index 1) so dialogue/notebook boxes never bleed through */
+    for (u32 t = 0; t < 64u; ++t) {
+        u32 *dst = &cbb2[(AF_HUD_FONT_BASE + t) * 8u];
+        for (int r = 0; r < 8; ++r) {
+            u32 w = dst[r];
+            u32 out = 0;
+            for (int x = 0; x < 8; ++x) {
+                u32 nib = (w >> (x * 4)) & 0xFu;
+                out |= ((nib == 0u ? 1u : nib) << (x * 4));
+            }
+            dst[r] = out;
+        }
+    }
+    for (int r = 0; r < 8; ++r) {
+        cbb2[AF_HUD_SOLID_BG_TILE * 8u + (u32)r] = 0x11111111u;
+    }
+
+    const uint8_t *cmap = af_ch1_cafe_tiles();
+    u16 *sbb24 = (u16 *)SCREEN_BASE_BLOCK(24);
+    for (int i = 0; i < 1024; ++i) sbb24[i] = 1;
+    for (int ty = 0; ty < AF_CH1_MAP_H; ++ty) {
+        for (int tx = 0; tx < AF_CH1_MAP_W; ++tx) {
+            sbb24[ty * 32 + tx] = cmap[ty * AF_CH1_MAP_W + tx];
+        }
+    }
+
+    dmaCopy(char_arjun_16x32Tiles,       &SPRITE_GFX[0 * 16],  char_arjun_16x32TilesLen);
+    dmaCopy(char_npc_16x32Tiles,         &SPRITE_GFX[16 * 16], char_npc_16x32TilesLen);
+    dmaCopy(char_ped_coat_16x32Tiles,    &SPRITE_GFX[24 * 16], char_ped_coat_16x32TilesLen);
+    dmaCopy(char_ped_umbrella_16x32Tiles,&SPRITE_GFX[32 * 16], char_ped_umbrella_16x32TilesLen);
+    dmaCopy(char_ped_jacket_16x32Tiles,  &SPRITE_GFX[40 * 16], char_ped_jacket_16x32TilesLen);
+    pack_4bpp_tile((u32 *)&SPRITE_GFX[48 * 16], dot_8x8);
+
+    REG_BG0CNT = BG_TILE_BASE(0) | BG_MAP_BASE(24) | BG_16_COLOR | BG_SIZE_0 | BG_PRIORITY(2);
+    REG_BG1CNT = BG_TILE_BASE(2) | BG_MAP_BASE(26) | BG_16_COLOR | BG_SIZE_0 | BG_PRIORITY(0);
+    REG_BG0HOFS = 0; REG_BG0VOFS = 0;
+    REG_BG1HOFS = 0; REG_BG1VOFS = 0;
+    REG_DISPCNT = MODE_0 | BG0_ENABLE | BG1_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
 }
 
 static bool is_sprite_on_screen(int32_t sx, int32_t sy) {
@@ -1082,6 +1491,7 @@ int main(void) {
 
     while (1) {
         af_platform_wait_frame();
+        uint32_t vb_frame_start = s_vblank_total;
 
         if (scenes.current == AF_SCENE_TEST_ROOM) {
             REG_BG0HOFS = (u16)bg_scroll_x;
@@ -1095,15 +1505,36 @@ int main(void) {
             REG_BG2HOFS = (u16)roof_scroll_x;
             REG_BG2VOFS = (u16)roof_scroll_y;
             dmaCopy(s_shadow_oam, OAM, sizeof(s_shadow_oam));
+        } else if (scenes.current == AF_SCENE_CH1_CAFE) {
+            ch1_flush_ui_sbb26(&s_ch1, &story, &arjun);
+            dmaCopy(s_shadow_oam, OAM, sizeof(s_shadow_oam));
         } else if (scenes.current == AF_SCENE_CITY_WORLD) {
             REG_BG0HOFS = 0;
             REG_BG0VOFS = 0;
-            REG_BG1HOFS = s_sky_scroll_x;
-            REG_BG1VOFS = 0;
-            dmaCopy(s_persp_next_lines, s_persp_scanlines, sizeof(s_persp_scanlines));
-            flush_sky_transition_to_vram();
-            flush_affine_writes_to_vram();
-            flush_city_hud_to_vram();
+            if (s_debug_map_active != s_prev_debug_map_active) {
+                if (s_debug_map_active) {
+                    REG_IE &= (u16)~IRQ_HBLANK;
+                    REG_BLDCNT = 0;
+                    REG_BG0CNT = BG_TILE_BASE(2) | BG_MAP_BASE(27) | BG_16_COLOR | BG_SIZE_0 | BG_PRIORITY(0);
+                    REG_DISPCNT = MODE_1 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
+                } else {
+                    REG_BG0CNT = BG_TILE_BASE(2) | BG_MAP_BASE(26) | BG_16_COLOR | BG_SIZE_0 | BG_PRIORITY(0);
+                    REG_BLDCNT = 0x0244u;
+                    REG_DISPCNT = MODE_1 | BG0_ENABLE | BG1_ENABLE | BG2_ENABLE | OBJ_ENABLE | OBJ_1D_MAP | WIN0_ENABLE;
+                    if (REG_VCOUNT >= (AF_PERSP_HORIZON_Y - 2u) && REG_VCOUNT < (AF_SCREEN_H - 1u)) {
+                        REG_IE |= IRQ_HBLANK;
+                    }
+                }
+                s_prev_debug_map_active = s_debug_map_active;
+            }
+            if (!s_debug_map_active) {
+                REG_BG1HOFS = s_sky_scroll_x;
+                REG_BG1VOFS = 0;
+                dmaCopy(s_persp_next_lines, s_persp_scanlines, sizeof(s_persp_scanlines));
+                flush_sky_transition_to_vram();
+                flush_affine_writes_to_vram();
+                flush_city_hud_to_vram();
+            }
             dmaCopy(s_shadow_oam, OAM, sizeof(s_shadow_oam));
         }
 
@@ -1112,7 +1543,17 @@ int main(void) {
         uint16_t down = map_gba_keys(down_raw);
         uint16_t held = map_gba_keys(held_raw);
 
-        af_scene_id_t active = af_scene_update(&scenes, down);
+        /* In City World, holding SELECT opens the debug top-down map; SELECT+START exits to Title */
+        uint16_t scene_down = down;
+        if (scenes.current == AF_SCENE_CITY_WORLD) {
+            scene_down &= (uint16_t)~AF_INPUT_SELECT;
+            if (((held & AF_INPUT_SELECT) && (down & AF_INPUT_START)) ||
+                ((down & AF_INPUT_SELECT) && (held & AF_INPUT_START))) {
+                scene_down |= AF_INPUT_SELECT;
+            }
+        }
+
+        af_scene_id_t active = af_scene_update(&scenes, scene_down);
         if (scenes.entered_this_tick) {
             if (active == AF_SCENE_TITLE) {
                 enter_title_scene(&story);
@@ -1137,26 +1578,36 @@ int main(void) {
             } else if (active == AF_SCENE_CITY_WORLD) {
                 af_chunk_ring_init(&s_city_ring);
                 af_affine_ring_init(&s_affine_ring);
-                af_persp_vehicle_init(&s_city_veh, AF_CITY_SPAWN_PX, AF_CITY_SPAWN_PY, 192); /* facing North down RD-02 avenue */
+                af_persp_vehicle_init(&s_city_veh, AF_CITY_SPAWN_PX, AF_CITY_SPAWN_PY, AF_CITY_SPAWN_YAW); /* facing North down RD-02 avenue */
+                af_street_life_init(&s_street_life, 0xA54F4117u);
                 af_sky_trans_init(&s_sky_trans, af_city_district_at_px(AF_CITY_SPAWN_PX, AF_CITY_SPAWN_PY));
                 af_chunk_ring_ensure_around(&s_city_ring, AF_CITY_SPAWN_PX, AF_CITY_SPAWN_PY);
                 s_visited_districts_mask = 0;
+                s_debug_map_active       = false;
+                s_prev_debug_map_active  = false;
                 s_last_minimap_key  = 0xFFFFFFFFu;
+                s_last_hud_text_key = 0xFFFFFFFFu;
                 s_last_speedo_key   = -1;
                 s_last_visited_cnt  = 255u;
 
-                int32_t fx = af_persp_cos_q8(s_city_veh.yaw);
-                int32_t fy = af_persp_sin_q8(s_city_veh.yaw);
+                uint8_t cam_yaw = (uint8_t)(s_city_veh.cam_yaw_q8 >> 8);
+                int32_t fx = af_persp_cos_q8(cam_yaw);
+                int32_t fy = af_persp_sin_q8(cam_yaw);
                 int32_t focus_x = AF_FIXED_TO_INT(s_city_veh.x) + ((AF_PERSP_FOCUS_AHEAD_PX * fx) >> 8);
                 int32_t focus_y = AF_FIXED_TO_INT(s_city_veh.y) + ((AF_PERSP_FOCUS_AHEAD_PX * fy) >> 8);
                 s_affine_write_count = 0;
                 af_affine_ring_sync(&s_affine_ring, focus_x, focus_y,
                                     s_affine_writes, AF_AFFINE_DIRTY_MAX, &s_affine_write_count);
                 af_persp_build_scanlines(&s_city_veh, s_persp_next_lines);
-                s_sky_scroll_x = (uint16_t)af_persp_sky_scroll_x(s_city_veh.yaw);
+                s_sky_scroll_x = (uint16_t)af_persp_sky_scroll_x_q8(s_city_veh.cam_yaw_q8);
                 update_city_hud(&s_city_veh);
                 write_persp_scene_oam(&s_city_veh);
                 load_city_world_graphics();
+            } else if (active == AF_SCENE_CH1_CAFE) {
+                af_ch1_init(&s_ch1, &story);
+                af_player_init(&arjun, 114, 110, 12, 12, AF_INT_TO_FIXED(2));
+                load_ch1_cafe_graphics();
+                write_ch1_cafe_oam(&s_ch1, &arjun, scenes.ticks_in_scene);
             }
         }
 
@@ -1206,7 +1657,23 @@ int main(void) {
             };
 
             write_depth_sorted_oam(sprites, AF_STREET_OBJ_COUNT);
+        } else if (active == AF_SCENE_CH1_CAFE) {
+            af_ch1_update(&s_ch1, &story, &arjun, down, held);
+            write_ch1_cafe_oam(&s_ch1, &arjun, scenes.ticks_in_scene);
         } else if (active == AF_SCENE_CITY_WORLD) {
+            s_debug_map_active = (held & AF_INPUT_SELECT) != 0u;
+            if (s_debug_map_active) {
+                clear_shadow_oam();
+                int32_t px = AF_FIXED_TO_INT(s_city_veh.x);
+                int32_t py = AF_FIXED_TO_INT(s_city_veh.y);
+                int32_t dot_x = AF_DEBUG_MAP_OX + ((px * AF_DEBUG_MAP_CELL_PX) >> 7) - 3;
+                int32_t dot_y = AF_DEBUG_MAP_OY + ((py * AF_DEBUG_MAP_CELL_PX) >> 7) - 3;
+                s_shadow_oam[0].attr0 = (u16)(ATTR0_COLOR_16 | ATTR0_SQUARE | OBJ_Y(dot_y & 0xFF));
+                s_shadow_oam[0].attr1 = (u16)(ATTR1_SIZE_8 | OBJ_X(dot_x & 0x1FF));
+                s_shadow_oam[0].attr2 = (u16)(OBJ_CHAR(AF_OBJ_TILE_CURSOR) | OBJ_PALETTE(8) | OBJ_PRIORITY(0));
+                continue;
+            }
+            uint16_t vc_a = REG_VCOUNT;
             if (down & AF_INPUT_L) {
                 s_city_veh.rain_enabled = !s_city_veh.rain_enabled;
             }
@@ -1217,25 +1684,45 @@ int main(void) {
             af_chunk_ring_ensure_around(&s_city_ring,
                                         AF_FIXED_TO_INT(s_city_veh.x),
                                         AF_FIXED_TO_INT(s_city_veh.y));
+            af_street_life_update(&s_street_life, &s_city_veh);
+            uint16_t vc_b = REG_VCOUNT;
 
-            int32_t fx = af_persp_cos_q8(s_city_veh.yaw);
-            int32_t fy = af_persp_sin_q8(s_city_veh.yaw);
+            uint8_t cam_yaw = (uint8_t)(s_city_veh.cam_yaw_q8 >> 8);
+            int32_t fx = af_persp_cos_q8(cam_yaw);
+            int32_t fy = af_persp_sin_q8(cam_yaw);
             int32_t focus_x = AF_FIXED_TO_INT(s_city_veh.x) + ((AF_PERSP_FOCUS_AHEAD_PX * fx) >> 8);
             int32_t focus_y = AF_FIXED_TO_INT(s_city_veh.y) + ((AF_PERSP_FOCUS_AHEAD_PX * fy) >> 8);
 
             s_affine_write_count = 0;
             af_affine_ring_sync(&s_affine_ring, focus_x, focus_y,
                                 s_affine_writes, AF_AFFINE_DIRTY_MAX, &s_affine_write_count);
+            uint16_t vc_c = REG_VCOUNT;
             af_persp_build_scanlines(&s_city_veh, s_persp_next_lines);
-            s_sky_scroll_x = (uint16_t)af_persp_sky_scroll_x(s_city_veh.yaw);
+            s_sky_scroll_x = (uint16_t)af_persp_sky_scroll_x_q8(s_city_veh.cam_yaw_q8);
 
             af_district_t cur_dist = af_city_district_at_px(
                 AF_FIXED_TO_INT(s_city_veh.x), AF_FIXED_TO_INT(s_city_veh.y));
             af_sky_trans_request(&s_sky_trans, cur_dist);
             af_sky_trans_step(&s_sky_trans);
+            uint16_t vc_d = REG_VCOUNT;
 
             update_city_hud(&s_city_veh);
+            uint16_t vc_e = REG_VCOUNT;
             write_persp_scene_oam(&s_city_veh);
+            uint16_t vc_end = REG_VCOUNT;
+            uint32_t extra_vb = s_vblank_total - vb_frame_start;
+            uint16_t lines = (uint16_t)(extra_vb * 228u +
+                ((vc_end >= 160u) ? (uint32_t)(vc_end - 160u) : (uint32_t)(68u + vc_end)));
+            s_last_cpu_vcount = vc_end;
+            if (lines > s_peak_cpu_lines) {
+                s_peak_cpu_lines = lines;
+                s_peak_breakdown[0] = vc_a;
+                s_peak_breakdown[1] = vc_b;
+                s_peak_breakdown[2] = vc_c;
+                s_peak_breakdown[3] = vc_d;
+                s_peak_breakdown[4] = vc_e;
+                s_peak_breakdown[5] = vc_end;
+            }
         }
     }
     return 0;

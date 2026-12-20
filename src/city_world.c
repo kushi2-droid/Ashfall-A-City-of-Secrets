@@ -1,49 +1,24 @@
 #include "city_world.h"
+#include "city_world_data_gen.h"
 #include <stddef.h>
+#include <string.h>
+
+#ifndef ASHFALL_HOST_BUILD
+#define AF_CITY_EWRAM_BSS __attribute__((section(".sbss")))
+#else
+#define AF_CITY_EWRAM_BSS
+#endif
 
 /*
- * Canonical 9-district map grid matching assets/maps/official_ashfall_city_map.jpg:
- *   - Krish's Estate (NW inland forest): cx 0..3 cy 0..2 + (4,2)
- *   - Industrial District (N):           cx 4..7 cy 0..1 + (6..7,2)
- *   - Commercial Port (NE coast):        cx 8..11 cy 0..2 + (9,3)
- *   - Residential District (W):          cx 0..2 cy 3..4 + (0..3,5)
- *   - Old Ashfall (W-central):           cx 3..4 cy 3..4 + (4,5)
- *   - Downtown (Central):                (5,2) + cx 5..8 cy 3..5 + (5..6,6)
- *   - Beach (E/SE coast):                (10..11,3) + (9..11,4..5) + (8..11,6) + (9..11,7) + (8..11,8)
- *   - Airport (SW):                      cx 0..4 cy 6..8
- *   - Hospital (S):                      (7,6) + (5..8,7) + (5..7,8)
+ * Compact 32-slot EWRAM chunk cache (32 * 256 B = 8 KB EWRAM, replacing old 28 KB 12x9 full cache)
+ * backing the 48x36 (1,728 chunk) ROM-resident s_gen_chunks descriptor table (6,912 B ROM).
  */
-#define KRS AF_DISTRICT_KRISH_ESTATE
-#define IND AF_DISTRICT_INDUSTRIAL
-#define PRT AF_DISTRICT_COMMERCIAL_PORT
-#define RES AF_DISTRICT_RESIDENTIAL
-#define OLD AF_DISTRICT_OLD_ASHFALL
-#define DWN AF_DISTRICT_DOWNTOWN
-#define BCH AF_DISTRICT_BEACH
-#define AIR AF_DISTRICT_AIRPORT
-#define HSP AF_DISTRICT_HOSPITAL
+#define AF_CITY_CACHE_SLOTS 32u
 
-static const uint8_t s_district_grid[AF_CITY_CHUNKS_Y][AF_CITY_CHUNKS_X] = {
-    { KRS, KRS, KRS, KRS, IND, IND, IND, IND, PRT, PRT, PRT, PRT },
-    { KRS, KRS, KRS, KRS, IND, IND, IND, IND, PRT, PRT, PRT, PRT },
-    { KRS, KRS, KRS, KRS, KRS, DWN, IND, IND, PRT, PRT, PRT, PRT },
-    { RES, RES, RES, OLD, OLD, DWN, DWN, DWN, DWN, PRT, BCH, BCH },
-    { RES, RES, RES, OLD, OLD, DWN, DWN, DWN, DWN, BCH, BCH, BCH },
-    { RES, RES, RES, RES, OLD, DWN, DWN, DWN, DWN, BCH, BCH, BCH },
-    { AIR, AIR, AIR, AIR, AIR, DWN, DWN, HSP, BCH, BCH, BCH, BCH },
-    { AIR, AIR, AIR, AIR, AIR, HSP, HSP, HSP, HSP, BCH, BCH, BCH },
-    { AIR, AIR, AIR, AIR, AIR, HSP, HSP, HSP, BCH, BCH, BCH, BCH }
-};
-
-#undef KRS
-#undef IND
-#undef PRT
-#undef RES
-#undef OLD
-#undef DWN
-#undef BCH
-#undef AIR
-#undef HSP
+static AF_CITY_EWRAM_BSS uint8_t s_city_chunk_cache[AF_CITY_CACHE_SLOTS][AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES];
+static AF_CITY_EWRAM_BSS int16_t s_city_cache_cx[AF_CITY_CACHE_SLOTS];
+static AF_CITY_EWRAM_BSS int16_t s_city_cache_cy[AF_CITY_CACHE_SLOTS];
+static AF_CITY_EWRAM_BSS uint8_t s_city_cache_valid[AF_CITY_CACHE_SLOTS];
 
 static const char *const s_district_names[AF_DISTRICT_COUNT] = {
     "DOWNTOWN",
@@ -61,68 +36,38 @@ static const char *const s_district_codes[AF_DISTRICT_COUNT] = {
     "DWN", "OLD", "RES", "KRS", "IND", "PRT", "BCH", "HSP", "AIR"
 };
 
-/* Canonical road matrix RD-01 to RD-09 */
-static const af_road_def_t s_roads[AF_CITY_ROAD_COUNT] = {
-    { "RD-01", AF_DISTRICT_COMMERCIAL_PORT, AF_DISTRICT_DOWNTOWN,     "Major Avenue",       8, 2, 8, 3 },
-    { "RD-02", AF_DISTRICT_INDUSTRIAL,      AF_DISTRICT_DOWNTOWN,     "Major Avenue",       6, 2, 6, 3 },
-    { "RD-03", AF_DISTRICT_DOWNTOWN,        AF_DISTRICT_BEACH,        "Major Avenue",       8, 4, 9, 4 },
-    { "RD-04", AF_DISTRICT_BEACH,           AF_DISTRICT_COMMERCIAL_PORT, "Coastal Road",      9, 4, 9, 3 },
-    { "RD-05", AF_DISTRICT_AIRPORT,         AF_DISTRICT_HOSPITAL,     "Major Avenue",       4, 7, 5, 7 },
-    { "RD-06", AF_DISTRICT_RESIDENTIAL,     AF_DISTRICT_OLD_ASHFALL,  "Secondary Street",   2, 4, 3, 4 },
-    { "RD-07", AF_DISTRICT_OLD_ASHFALL,     AF_DISTRICT_DOWNTOWN,     "Major Avenue",       4, 4, 5, 4 },
-    { "RD-08", AF_DISTRICT_DOWNTOWN,        AF_DISTRICT_KRISH_ESTATE, "Forested Main Road", 5, 2, 4, 2 },
-    { "RD-09", AF_DISTRICT_DOWNTOWN,        AF_DISTRICT_HOSPITAL,     "Major Avenue",       6, 6, 6, 7 }
-};
+static inline uint32_t chunk_cache_slot(int32_t cx, int32_t cy) {
+    /* Spread adjacent 4x4 affine ring chunks cleanly across 32 slots */
+    return (uint32_t)(((cy & 3) << 3) | (cx & 7));
+}
 
-#define MK_LM(id_v, nm, sh, dist, tg, ch, cx_v, cy_v) \
-    { (id_v), (nm), (sh), (dist), (tg), (ch), (cx_v), (cy_v), 3, 4, \
-      ((int32_t)(cx_v) * AF_CITY_CHUNK_PX + 3 * AF_TILE_SIZE + 4), \
-      ((int32_t)(cy_v) * AF_CITY_CHUNK_PX + 4 * AF_TILE_SIZE + 4) }
-
-static const af_landmark_t s_landmarks[AF_CITY_LANDMARK_COUNT] = {
-    MK_LM(0,  "Modern Cafe",           "CAFE",       AF_DISTRICT_DOWNTOWN,        AF_INTERIOR_ACCESSIBLE,           1,  7, 3),
-    MK_LM(1,  "Central Plaza",         "PLAZA",      AF_DISTRICT_DOWNTOWN,        AF_INTERIOR_SCENERY,              1,  6, 4),
-    MK_LM(2,  "Civic Hall",            "CIVIC HALL", AF_DISTRICT_DOWNTOWN,        AF_INTERIOR_MISSION_ONLY,         5,  6, 3),
-    MK_LM(3,  "Police Precinct",       "PRECINCT",   AF_DISTRICT_DOWNTOWN,        AF_INTERIOR_MISSION_ONLY,         10, 5, 4),
-    MK_LM(4,  "Courthouse Archive",    "ARCHIVE",    AF_DISTRICT_DOWNTOWN,        AF_INTERIOR_LOCKED_UNTIL_CHAPTER, 10, 7, 5),
-    MK_LM(5,  "Sio's Manor",           "SIO MANOR",  AF_DISTRICT_RESIDENTIAL,     AF_INTERIOR_MISSION_ONLY,         2,  1, 3),
-    MK_LM(6,  "Arjun's Home",          "ARJUN HOME", AF_DISTRICT_RESIDENTIAL,     AF_INTERIOR_ACCESSIBLE,           14, 1, 4),
-    MK_LM(7,  "Meera's Flat",          "MEERA FLAT", AF_DISTRICT_RESIDENTIAL,     AF_INTERIOR_MISSION_ONLY,         9,  2, 5),
-    MK_LM(8,  "Suburban Homes",        "SUBURBS",    AF_DISTRICT_RESIDENTIAL,     AF_INTERIOR_SCENERY,              1,  0, 4),
-    MK_LM(9,  "Industrial Union Yard", "UNION YARD", AF_DISTRICT_INDUSTRIAL,      AF_INTERIOR_MISSION_ONLY,         4,  5, 1),
-    MK_LM(10, "Bill's Apartment",      "BILL FLAT",  AF_DISTRICT_OLD_ASHFALL,     AF_INTERIOR_MISSION_ONLY,         6,  3, 3),
-    MK_LM(11, "Coastal Orphanage",     "ORPHANAGE",  AF_DISTRICT_OLD_ASHFALL,     AF_INTERIOR_MISSION_ONLY,         8,  4, 5),
-    MK_LM(12, "Port Chase Corridor",   "PORT CHASE", AF_DISTRICT_COMMERCIAL_PORT, AF_INTERIOR_MISSION_ONLY,         7,  9, 1),
-    MK_LM(13, "Port Holding Facility", "PORT HOLD",  AF_DISTRICT_COMMERCIAL_PORT, AF_INTERIOR_LOCKED_UNTIL_CHAPTER, 18, 10, 2),
-    MK_LM(14, "Coastal Promenade",     "PROMENADE",  AF_DISTRICT_BEACH,           AF_INTERIOR_SCENERY,              11, 9, 4),
-    MK_LM(15, "Beach Crash Site",      "CRASH SITE", AF_DISTRICT_BEACH,           AF_INTERIOR_SCENERY,              3,  10, 5),
-    MK_LM(16, "Hospital Lobby",        "HOSP LOBBY", AF_DISTRICT_HOSPITAL,        AF_INTERIOR_ACCESSIBLE,           9,  6, 7),
-    MK_LM(17, "Hospital ER & Wing",    "HOSP WING",  AF_DISTRICT_HOSPITAL,        AF_INTERIOR_MISSION_ONLY,         15, 7, 7),
-    MK_LM(18, "Airport Hangars",       "AIR HANGAR", AF_DISTRICT_AIRPORT,         AF_INTERIOR_MISSION_ONLY,         18, 3, 6),
-    MK_LM(19, "Krish's Mansion",       "KRISH MANS", AF_DISTRICT_KRISH_ESTATE,    AF_INTERIOR_MISSION_ONLY,         20, 2, 1)
-};
-
-#undef MK_LM
+static inline const af_chunk_desc_t *chunk_desc(int32_t cx, int32_t cy) {
+    if (cx < 0 || cx >= AF_CITY_CHUNKS_X || cy < 0 || cy >= AF_CITY_CHUNKS_Y) {
+        return NULL;
+    }
+    return &s_gen_chunks[cy][cx];
+}
 
 af_district_t af_city_district_at_chunk(int32_t cx, int32_t cy) {
-    if (cx < 0 || cx >= AF_CITY_CHUNKS_X || cy < 0 || cy >= AF_CITY_CHUNKS_Y) {
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    if (!cd) {
         return AF_DISTRICT_COUNT;
     }
-    return (af_district_t)s_district_grid[cy][cx];
+    return (af_district_t)(cd->d_edges & 0x0Fu);
 }
 
 af_district_t af_city_district_at_tile(int32_t tx, int32_t ty) {
     if (tx < 0 || tx >= AF_CITY_TILES_W || ty < 0 || ty >= AF_CITY_TILES_H) {
         return AF_DISTRICT_COUNT;
     }
-    return af_city_district_at_chunk(tx / AF_CITY_CHUNK_TILES, ty / AF_CITY_CHUNK_TILES);
+    return af_city_district_at_chunk(tx >> 4, ty >> 4);
 }
 
 af_district_t af_city_district_at_px(int32_t world_x, int32_t world_y) {
     if (world_x < 0 || world_y < 0 || world_x >= AF_CITY_WORLD_W || world_y >= AF_CITY_WORLD_H) {
         return AF_DISTRICT_COUNT;
     }
-    return af_city_district_at_chunk(world_x / AF_CITY_CHUNK_PX, world_y / AF_CITY_CHUNK_PX);
+    return af_city_district_at_chunk(world_x >> 7, world_y >> 7);
 }
 
 const char *af_district_name(af_district_t district) {
@@ -156,32 +101,59 @@ bool af_city_tile_is_solid(uint8_t tile) {
            (tile == AF_CITY_TILE_FENCE);
 }
 
-static bool road_connects_chunks(int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
-    for (uint16_t i = 0; i < AF_CITY_ROAD_COUNT; ++i) {
-        const af_road_def_t *r = &s_roads[i];
-        if (((int32_t)r->from_cx == cx1 && (int32_t)r->from_cy == cy1 &&
-             (int32_t)r->to_cx   == cx2 && (int32_t)r->to_cy   == cy2) ||
-            ((int32_t)r->from_cx == cx2 && (int32_t)r->from_cy == cy2 &&
-             (int32_t)r->to_cx   == cx1 && (int32_t)r->to_cy   == cy1)) {
-            return true;
-        }
-    }
-    return false;
+bool af_city_chunk_is_road(int32_t cx, int32_t cy) {
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    return cd && ((cd->road_meta & 0x10u) != 0u);
 }
 
-static bool chunk_edge_is_open(int32_t cx, int32_t cy, int32_t dx, int32_t dy) {
-    int32_t nx = cx + dx;
-    int32_t ny = cy + dy;
-    af_district_t d1 = af_city_district_at_chunk(cx, cy);
-    af_district_t d2 = af_city_district_at_chunk(nx, ny);
-    if (d1 == AF_DISTRICT_COUNT || d2 == AF_DISTRICT_COUNT) {
-        return false;
-    }
-    if (d1 == d2) {
-        /* Same-district eastern ocean chunk cx=11 stays blocked at cx=11 -> OOB only */
+bool af_city_chunk_is_major_road(int32_t cx, int32_t cy) {
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    return cd && ((cd->road_meta & 0x20u) != 0u);
+}
+
+bool af_city_chunk_is_water(int32_t cx, int32_t cy) {
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    if (!cd) {
         return true;
     }
-    return road_connects_chunks(cx, cy, nx, ny);
+    return ((cd->road_meta & 0x80u) != 0u) || ((cd->flags_road & 0x02u) != 0u);
+}
+
+uint8_t af_city_chunk_open_edges(int32_t cx, int32_t cy) {
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    return cd ? (uint8_t)(cd->d_edges >> 4) : 0u;
+}
+
+uint8_t af_city_chunk_road_class(int32_t cx, int32_t cy, bool is_ew) {
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    if (!cd) {
+        return 2u;
+    }
+    return is_ew ? (uint8_t)((cd->road_meta >> 2) & 3u) : (uint8_t)(cd->road_meta & 3u);
+}
+
+uint8_t af_city_chunk_landmark_id(int32_t cx, int32_t cy) {
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    return cd ? (uint8_t)(cd->lm_id & 0x1Fu) : 31u;
+}
+
+static void class_to_span(uint8_t cls, uint8_t *out_lo, uint8_t *out_hi) {
+    uint8_t w = s_gen_class_width_tiles[cls & 3u];
+    uint8_t lo = (uint8_t)((AF_CITY_CHUNK_TILES - w) / 2u);
+    *out_lo = lo;
+    *out_hi = (uint8_t)(lo + w - 1u);
+}
+
+uint8_t af_city_chunk_road_half_span(int32_t cx, int32_t cy, bool is_ew, uint8_t *out_lo, uint8_t *out_hi) {
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    uint8_t lo = 6u, hi = 9u;
+    if (cd) {
+        uint8_t cls = is_ew ? (uint8_t)((cd->road_meta >> 2) & 3u) : (uint8_t)(cd->road_meta & 3u);
+        class_to_span(cls, &lo, &hi);
+    }
+    if (out_lo) *out_lo = lo;
+    if (out_hi) *out_hi = hi;
+    return (uint8_t)(hi - lo + 1u);
 }
 
 static uint8_t barrier_tile_for_district(af_district_t d) {
@@ -189,15 +161,6 @@ static uint8_t barrier_tile_for_district(af_district_t d) {
         return AF_CITY_TILE_FOREST;
     }
     return AF_CITY_TILE_FENCE;
-}
-
-static const af_landmark_t *landmark_in_chunk(int32_t cx, int32_t cy) {
-    for (uint16_t i = 0; i < AF_CITY_LANDMARK_COUNT; ++i) {
-        if ((int32_t)s_landmarks[i].cx == cx && (int32_t)s_landmarks[i].cy == cy) {
-            return &s_landmarks[i];
-        }
-    }
-    return NULL;
 }
 
 static uint8_t door_tile_for_tag(af_interior_tag_t tag) {
@@ -214,211 +177,252 @@ static uint8_t door_tile_for_tag(af_interior_tag_t tag) {
     }
 }
 
+static void generate_chunk_tiles(int32_t cx, int32_t cy, const af_chunk_desc_t *cd, uint8_t *dst) {
+    af_district_t d = (af_district_t)(cd->d_edges & 0x0Fu);
+    uint8_t om = (uint8_t)(cd->d_edges >> 4);
+    bool open_n = (om & 1u) != 0u;
+    bool open_s = (om & 2u) != 0u;
+    bool open_w = (om & 4u) != 0u;
+    bool open_e = (om & 8u) != 0u;
+    bool is_road_chunk = (cd->road_meta & 0x10u) != 0u;
+    bool is_runway     = (cd->road_meta & 0x40u) != 0u;
+    bool is_water_e    = (cd->road_meta & 0x80u) != 0u;
+    bool is_shore      = (cd->flags_road & 0x01u) != 0u;
+    bool is_south_w    = (cd->flags_road & 0x02u) != 0u;
+    uint8_t lm_idx     = (uint8_t)(cd->lm_id & 0x1Fu);
+
+    uint8_t ns_lo = 6u, ns_hi = 9u;
+    uint8_t ew_lo = 6u, ew_hi = 9u;
+    class_to_span((uint8_t)(cd->road_meta & 3u), &ns_lo, &ns_hi);
+    class_to_span((uint8_t)((cd->road_meta >> 2) & 3u), &ew_lo, &ew_hi);
+
+    uint8_t base_tile = (d == AF_DISTRICT_DOWNTOWN) ? AF_CITY_TILE_PAVEMENT : AF_CITY_TILE_GROUND;
+
+    /* Full ocean chunk off eastern or southern coastline */
+    if (is_water_e || is_south_w) {
+        memset(dst, AF_CITY_TILE_WATER, AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES);
+        return;
+    }
+
+    /* Step 1: Fill base ground + class-width road corridor + sidewalk apron */
+    uint8_t sw_lo_x = (uint8_t)(ns_lo > 0u ? ns_lo - 1u : 0u);
+    uint8_t sw_hi_x = (uint8_t)(ns_hi < 15u ? ns_hi + 1u : 15u);
+    uint8_t sw_lo_y = (uint8_t)(ew_lo > 0u ? ew_lo - 1u : 0u);
+    uint8_t sw_hi_y = (uint8_t)(ew_hi < 15u ? ew_hi + 1u : 15u);
+
+    bool straight_ns = is_road_chunk && (open_n || open_s) && !open_w && !open_e;
+    bool straight_ew = is_road_chunk && (open_w || open_e) && !open_n && !open_s;
+
+    for (int32_t ly = 0; ly < AF_CITY_CHUNK_TILES; ++ly) {
+        bool in_ew = (ly >= (int32_t)ew_lo && ly <= (int32_t)ew_hi);
+        for (int32_t lx = 0; lx < AF_CITY_CHUNK_TILES; ++lx) {
+            uint8_t t = base_tile;
+            if (is_road_chunk) {
+                bool in_ns = (lx >= (int32_t)ns_lo && lx <= (int32_t)ns_hi);
+                if (straight_ns) {
+                    /* Pure continuous N-S road with zero center hub notch */
+                    if (in_ns) {
+                        t = AF_CITY_TILE_ROAD_V;
+                    } else if (lx >= (int32_t)sw_lo_x && lx <= (int32_t)sw_hi_x) {
+                        t = AF_CITY_TILE_PAVEMENT;
+                    }
+                } else if (straight_ew) {
+                    /* Pure continuous E-W road with zero center hub notch */
+                    if (in_ew) {
+                        t = AF_CITY_TILE_ROAD_H;
+                    } else if (ly >= (int32_t)sw_lo_y && ly <= (int32_t)sw_hi_y) {
+                        t = AF_CITY_TILE_PAVEMENT;
+                    }
+                } else if (in_ns && in_ew) {
+                    t = AF_CITY_TILE_ROAD_INT;
+                } else if (in_ns && ((open_n && ly < (int32_t)ew_lo) || (open_s && ly > (int32_t)ew_hi))) {
+                    t = AF_CITY_TILE_ROAD_V;
+                } else if (in_ew && ((open_w && lx < (int32_t)ns_lo) || (open_e && lx > (int32_t)ns_hi))) {
+                    t = AF_CITY_TILE_ROAD_H;
+                } else if ((in_ns || (lx >= (int32_t)sw_lo_x && lx <= (int32_t)sw_hi_x)) &&
+                           ((open_n && ly < (int32_t)ew_lo) || (open_s && ly > (int32_t)ew_hi))) {
+                    t = AF_CITY_TILE_PAVEMENT;
+                } else if ((in_ew || (ly >= (int32_t)sw_lo_y && ly <= (int32_t)sw_hi_y)) &&
+                           ((open_w && lx < (int32_t)ns_lo) || (open_e && lx > (int32_t)ns_hi))) {
+                    t = AF_CITY_TILE_PAVEMENT;
+                } else if (lx >= (int32_t)sw_lo_x && lx <= (int32_t)sw_hi_x &&
+                           ly >= (int32_t)sw_lo_y && ly <= (int32_t)sw_hi_y) {
+                    t = AF_CITY_TILE_PAVEMENT;
+                }
+            } else if (is_runway && ly >= 4 && ly <= 11) {
+                t = AF_CITY_TILE_RUNWAY;
+            }
+            dst[(ly << 4) | lx] = t;
+        }
+    }
+
+    /* Step 2: Eastern/southern shoreline margin (never overwrites roads) */
+    if (is_shore) {
+        for (int32_t ly = 0; ly < AF_CITY_CHUNK_TILES; ++ly) {
+            for (int32_t lx = 12; lx < AF_CITY_CHUNK_TILES; ++lx) {
+                uint8_t cur = dst[(ly << 4) | lx];
+                if (cur != AF_CITY_TILE_ROAD_V && cur != AF_CITY_TILE_ROAD_H && cur != AF_CITY_TILE_ROAD_INT) {
+                    dst[(ly << 4) | lx] = (lx >= 14) ? AF_CITY_TILE_WATER : AF_CITY_TILE_SHORE;
+                }
+            }
+        }
+    }
+
+    /* Step 3: Landmark pad (2..4, 1..3) + doorway apron at (3,4) leading cleanly to road hub */
+    if (lm_idx < AF_CITY_LANDMARK_COUNT) {
+        const af_landmark_t *lm = &s_landmarks[lm_idx];
+        uint8_t pad_fill = (lm->tag == AF_INTERIOR_SCENERY && lm->id == 1)
+                               ? AF_CITY_TILE_PAD_SCENERY
+                               : AF_CITY_TILE_BUILDING;
+        for (int32_t ly = 1; ly <= 3; ++ly) {
+            for (int32_t lx = 2; lx <= 4; ++lx) {
+                dst[(ly << 4) | lx] = pad_fill;
+            }
+        }
+        if (lm->tag == AF_INTERIOR_SCENERY && lm->id == 1) {
+            dst[(2 << 4) | 3] = AF_CITY_TILE_BUILDING;
+        }
+        /* Clear sidewalk apron connecting doorway (3,4) to the intersection */
+        for (int32_t ly = 4; ly <= (int32_t)ew_lo; ++ly) {
+            for (int32_t lx = 2; lx <= (int32_t)ns_lo; ++lx) {
+                uint8_t cur = dst[(ly << 4) | lx];
+                if (cur != AF_CITY_TILE_ROAD_V && cur != AF_CITY_TILE_ROAD_H && cur != AF_CITY_TILE_ROAD_INT) {
+                    dst[(ly << 4) | lx] = AF_CITY_TILE_PAVEMENT;
+                }
+            }
+        }
+        dst[((int32_t)lm->entry_ly << 4) | (int32_t)lm->entry_lx] = door_tile_for_tag(lm->tag);
+    } else if (!is_shore && !is_runway && d != AF_DISTRICT_BEACH) {
+        /* Consistent city-block corner footprints clear of roads up to w=6 (lx/ly 5..10) */
+        uint8_t block = (d == AF_DISTRICT_KRISH_ESTATE) ? AF_CITY_TILE_FOREST : AF_CITY_TILE_BUILDING;
+        if (!is_road_chunk && (((cx + cy) & 1) == 0)) {
+            for (int32_t ly = 4; ly <= 11; ++ly) {
+                for (int32_t lx = 4; lx <= 11; ++lx) {
+                    dst[(ly << 4) | lx] = block;
+                }
+            }
+        } else {
+            for (int32_t ly = 12; ly <= 13; ++ly) {
+                for (int32_t lx = 12; lx <= 13; ++lx) {
+                    dst[(ly << 4) | lx] = block;
+                }
+            }
+            for (int32_t ly = 1; ly <= 3; ++ly) {
+                for (int32_t lx = 1; lx <= 3; ++lx) {
+                    dst[(ly << 4) | lx] = block;
+                }
+            }
+        }
+    }
+
+    /* Step 4: Enforce district border walls & outer world perimeter (single approach to Krish's Estate!) */
+    uint8_t wall = barrier_tile_for_district(d);
+    bool border_n = (cy == 0) || (af_city_district_at_chunk(cx, cy - 1) != d);
+    bool border_s = (cy == AF_CITY_CHUNKS_Y - 1) || (af_city_district_at_chunk(cx, cy + 1) != d);
+    bool border_w = (cx == 0) || (af_city_district_at_chunk(cx - 1, cy) != d);
+    bool border_e = (cx == AF_CITY_CHUNKS_X - 1) || (af_city_district_at_chunk(cx + 1, cy) != d);
+
+    if (border_n) {
+        uint8_t b = (cy == 0) ? AF_CITY_TILE_FOREST : wall;
+        for (int32_t lx = 0; lx < AF_CITY_CHUNK_TILES; ++lx) {
+            if (!(open_n && lx >= (int32_t)ns_lo && lx <= (int32_t)ns_hi)) {
+                dst[lx] = b;
+            }
+        }
+    }
+    if (border_s) {
+        uint8_t b = (cy == AF_CITY_CHUNKS_Y - 1 && d == AF_DISTRICT_BEACH) ? AF_CITY_TILE_WATER : wall;
+        for (int32_t lx = 0; lx < AF_CITY_CHUNK_TILES; ++lx) {
+            if (!(open_s && lx >= (int32_t)ns_lo && lx <= (int32_t)ns_hi)) {
+                dst[(15 << 4) | lx] = b;
+            }
+        }
+    }
+    if (border_w) {
+        uint8_t b = (cx == 0) ? AF_CITY_TILE_FOREST : wall;
+        for (int32_t ly = 0; ly < AF_CITY_CHUNK_TILES; ++ly) {
+            if (!(open_w && ly >= (int32_t)ew_lo && ly <= (int32_t)ew_hi)) {
+                dst[ly << 4] = b;
+            }
+        }
+    }
+    if (border_e) {
+        uint8_t b = (cx == AF_CITY_CHUNKS_X - 1 &&
+                     (d == AF_DISTRICT_BEACH || d == AF_DISTRICT_COMMERCIAL_PORT))
+                        ? AF_CITY_TILE_WATER
+                        : wall;
+        for (int32_t ly = 0; ly < AF_CITY_CHUNK_TILES; ++ly) {
+            if (!(open_e && ly >= (int32_t)ew_lo && ly <= (int32_t)ew_hi)) {
+                dst[(ly << 4) | 15] = b;
+            }
+        }
+    }
+}
+
 bool af_city_unpack_chunk(int32_t cx, int32_t cy, uint8_t out_tiles[AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES]) {
     if (!out_tiles) {
         return false;
     }
-
-    af_district_t d = af_city_district_at_chunk(cx, cy);
-    if (d == AF_DISTRICT_COUNT) {
-        for (int32_t i = 0; i < AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES; ++i) {
-            out_tiles[i] = AF_CITY_TILE_WATER;
-        }
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    if (!cd) {
+        memset(out_tiles, AF_CITY_TILE_WATER, AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES);
         return false;
     }
-
-    bool open_n = chunk_edge_is_open(cx, cy, 0, -1);
-    bool open_s = chunk_edge_is_open(cx, cy, 0, +1);
-    bool open_w = chunk_edge_is_open(cx, cy, -1, 0);
-    bool open_e = chunk_edge_is_open(cx, cy, +1, 0);
-
-    bool cross_n = open_n && (af_city_district_at_chunk(cx, cy - 1) != d);
-    bool cross_s = open_s && (af_city_district_at_chunk(cx, cy + 1) != d);
-    bool cross_w = open_w && (af_city_district_at_chunk(cx - 1, cy) != d);
-    bool cross_e = open_e && (af_city_district_at_chunk(cx + 1, cy) != d);
-
-    uint8_t base_tile = AF_CITY_TILE_GROUND;
-    if (d == AF_DISTRICT_DOWNTOWN) {
-        base_tile = AF_CITY_TILE_PAVEMENT;
+    uint32_t slot = chunk_cache_slot(cx, cy);
+    if (s_city_cache_valid[slot] && s_city_cache_cx[slot] == (int16_t)cx && s_city_cache_cy[slot] == (int16_t)cy) {
+        memcpy(out_tiles, s_city_chunk_cache[slot], AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES);
+        return true;
     }
-
-    /* Step 1: Fill district base ground and central 4x4 road intersection hub */
-    for (int32_t ly = 0; ly < AF_CITY_CHUNK_TILES; ++ly) {
-        for (int32_t lx = 0; lx < AF_CITY_CHUNK_TILES; ++lx) {
-            uint8_t t = base_tile;
-
-            bool in_ns = (lx >= 6 && lx <= 9);
-            bool in_ew = (ly >= 6 && ly <= 9);
-
-            if (in_ns && in_ew) {
-                t = AF_CITY_TILE_ROAD_INT;
-            } else if (in_ns && ((open_n && ly < 6) || (open_s && ly > 9))) {
-                t = AF_CITY_TILE_ROAD_V;
-            } else if (in_ew && ((open_w && lx < 6) || (open_e && lx > 9))) {
-                t = AF_CITY_TILE_ROAD_H;
-            }
-
-            /* Sidewalk collar surrounding the central road plaza */
-            if (t == base_tile && (lx >= 4 && lx <= 11 && ly >= 4 && ly <= 11)) {
-                t = AF_CITY_TILE_PAVEMENT;
-            }
-
-            out_tiles[ly * AF_CITY_CHUNK_TILES + lx] = t;
-        }
-    }
-
-    /* Step 2: Eastern coastline & port ocean shoreline (no cross-city waterway) */
-    if (cx == AF_CITY_CHUNKS_X - 1 && (d == AF_DISTRICT_BEACH || d == AF_DISTRICT_COMMERCIAL_PORT)) {
-        for (int32_t ly = 0; ly < AF_CITY_CHUNK_TILES; ++ly) {
-            for (int32_t lx = 10; lx < AF_CITY_CHUNK_TILES; ++lx) {
-                out_tiles[ly * AF_CITY_CHUNK_TILES + lx] = AF_CITY_TILE_WATER;
-            }
-            for (int32_t lx = 8; lx < 10; ++lx) {
-                uint8_t cur = out_tiles[ly * AF_CITY_CHUNK_TILES + lx];
-                if (cur != AF_CITY_TILE_ROAD_V && cur != AF_CITY_TILE_ROAD_INT) {
-                    out_tiles[ly * AF_CITY_CHUNK_TILES + lx] = AF_CITY_TILE_SHORE;
-                }
-            }
-        }
-    }
-    if ((d == AF_DISTRICT_BEACH) && (cy == AF_CITY_CHUNKS_Y - 1) && (cx >= 9)) {
-        for (int32_t ly = 12; ly < AF_CITY_CHUNK_TILES; ++ly) {
-            for (int32_t lx = 0; lx < AF_CITY_CHUNK_TILES; ++lx) {
-                out_tiles[ly * AF_CITY_CHUNK_TILES + lx] =
-                    (ly >= 14) ? AF_CITY_TILE_WATER : AF_CITY_TILE_SHORE;
-            }
-        }
-    }
-
-    /* Step 3: District scenery flavor blocks cleanly outside lx=6..9 / ly=6..9 / NW landmark zone */
-    if (d == AF_DISTRICT_AIRPORT && cy == 7 && cx >= 1 && cx <= 3) {
-        for (int32_t ly = 11; ly <= 13; ++ly) {
-            for (int32_t lx = 0; lx < AF_CITY_CHUNK_TILES; ++lx) {
-                if (lx < 6 || lx > 9) {
-                    out_tiles[ly * AF_CITY_CHUNK_TILES + lx] = AF_CITY_TILE_RUNWAY;
-                }
-            }
-        }
-    } else if (((cx + cy) & 1) == 0 && !(cx == AF_CITY_CHUNKS_X - 1)) {
-        uint8_t block = (d == AF_DISTRICT_KRISH_ESTATE) ? AF_CITY_TILE_FOREST : AF_CITY_TILE_BUILDING;
-        if (d != AF_DISTRICT_BEACH && d != AF_DISTRICT_AIRPORT) {
-            for (int32_t ly = 12; ly <= 13; ++ly) {
-                for (int32_t lx = 12; lx <= 13; ++lx) {
-                    out_tiles[ly * AF_CITY_CHUNK_TILES + lx] = block;
-                }
-            }
-        }
-    }
-
-    /* Step 4: Canonical landmark footprint (2..4, 1..3) and doorway pad at (3, 4) */
-    const af_landmark_t *lm = landmark_in_chunk(cx, cy);
-    if (lm) {
-        if (lm->tag == AF_INTERIOR_SCENERY && lm->id == 1) {
-            /* Downtown Central Plaza open monument fountain */
-            for (int32_t ly = 1; ly <= 3; ++ly) {
-                for (int32_t lx = 2; lx <= 4; ++lx) {
-                    out_tiles[ly * AF_CITY_CHUNK_TILES + lx] = AF_CITY_TILE_PAD_SCENERY;
-                }
-            }
-            out_tiles[2 * AF_CITY_CHUNK_TILES + 3] = AF_CITY_TILE_BUILDING;
-        } else {
-            for (int32_t ly = 1; ly <= 3; ++ly) {
-                for (int32_t lx = 2; lx <= 4; ++lx) {
-                    out_tiles[ly * AF_CITY_CHUNK_TILES + lx] = AF_CITY_TILE_BUILDING;
-                }
-            }
-        }
-        /* Clear sidewalk apron leading from doorway (3,4) to central road hub */
-        for (int32_t lx = 2; lx <= 5; ++lx) {
-            out_tiles[4 * AF_CITY_CHUNK_TILES + lx] = AF_CITY_TILE_PAVEMENT;
-            out_tiles[5 * AF_CITY_CHUNK_TILES + lx] = AF_CITY_TILE_PAVEMENT;
-        }
-        out_tiles[lm->entry_ly * AF_CITY_CHUNK_TILES + lm->entry_lx] = door_tile_for_tag(lm->tag);
-    }
-
-    /* Step 5: Enforce crisp district perimeter walls & canonical RD-01..RD-09 crossings */
-    uint8_t wall_n = barrier_tile_for_district(d);
-    uint8_t wall_s = wall_n;
-    uint8_t wall_w = wall_n;
-    uint8_t wall_e = wall_n;
-
-    /* Outer map perimeter fences/woods */
-    if (!open_n) {
-        uint8_t b = (cy == 0) ? AF_CITY_TILE_FOREST : wall_n;
-        for (int32_t lx = 0; lx < AF_CITY_CHUNK_TILES; ++lx) {
-            out_tiles[0 * AF_CITY_CHUNK_TILES + lx] = b;
-        }
-    } else if (cross_n) {
-        for (int32_t lx = 0; lx < AF_CITY_CHUNK_TILES; ++lx) {
-            if (lx < 6 || lx > 9) {
-                out_tiles[0 * AF_CITY_CHUNK_TILES + lx] = wall_n;
-            }
-        }
-    }
-
-    if (!open_s) {
-        uint8_t b = (cy == AF_CITY_CHUNKS_Y - 1 && d == AF_DISTRICT_BEACH) ? AF_CITY_TILE_WATER : wall_s;
-        for (int32_t lx = 0; lx < AF_CITY_CHUNK_TILES; ++lx) {
-            out_tiles[(AF_CITY_CHUNK_TILES - 1) * AF_CITY_CHUNK_TILES + lx] = b;
-        }
-    } else if (cross_s) {
-        for (int32_t lx = 0; lx < AF_CITY_CHUNK_TILES; ++lx) {
-            if (lx < 6 || lx > 9) {
-                out_tiles[(AF_CITY_CHUNK_TILES - 1) * AF_CITY_CHUNK_TILES + lx] = wall_s;
-            }
-        }
-    }
-
-    if (!open_w) {
-        uint8_t b = (cx == 0 && d == AF_DISTRICT_KRISH_ESTATE) ? AF_CITY_TILE_FOREST : wall_w;
-        for (int32_t ly = 0; ly < AF_CITY_CHUNK_TILES; ++ly) {
-            out_tiles[ly * AF_CITY_CHUNK_TILES + 0] = b;
-        }
-    } else if (cross_w) {
-        for (int32_t ly = 0; ly < AF_CITY_CHUNK_TILES; ++ly) {
-            if (ly < 6 || ly > 9) {
-                out_tiles[ly * AF_CITY_CHUNK_TILES + 0] = wall_w;
-            }
-        }
-    }
-
-    if (!open_e) {
-        uint8_t b = (cx == AF_CITY_CHUNKS_X - 1 &&
-                     (d == AF_DISTRICT_BEACH || d == AF_DISTRICT_COMMERCIAL_PORT))
-                        ? AF_CITY_TILE_WATER
-                        : wall_e;
-        for (int32_t ly = 0; ly < AF_CITY_CHUNK_TILES; ++ly) {
-            out_tiles[ly * AF_CITY_CHUNK_TILES + (AF_CITY_CHUNK_TILES - 1)] = b;
-        }
-    } else if (cross_e) {
-        for (int32_t ly = 0; ly < AF_CITY_CHUNK_TILES; ++ly) {
-            if (ly < 6 || ly > 9) {
-                out_tiles[ly * AF_CITY_CHUNK_TILES + (AF_CITY_CHUNK_TILES - 1)] = wall_e;
-            }
-        }
-    }
-
+    generate_chunk_tiles(cx, cy, cd, s_city_chunk_cache[slot]);
+    s_city_cache_cx[slot]    = (int16_t)cx;
+    s_city_cache_cy[slot]    = (int16_t)cy;
+    s_city_cache_valid[slot] = 1u;
+    memcpy(out_tiles, s_city_chunk_cache[slot], AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES);
     return true;
+}
+
+void af_city_prewarm_cache(void) {
+    /* Reset 32-slot EWRAM cache and prewarm the 4x4 window around Downtown spawn */
+    memset(s_city_cache_valid, 0, sizeof(s_city_cache_valid));
+    uint8_t tmp[AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES];
+    int32_t scx = AF_CITY_SPAWN_PX >> 7;
+    int32_t scy = AF_CITY_SPAWN_PY >> 7;
+    for (int32_t dy = -2; dy <= 1; ++dy) {
+        for (int32_t dx = -2; dx <= 1; ++dx) {
+            af_city_unpack_chunk(scx + dx, scy + dy, tmp);
+        }
+    }
+}
+
+const uint8_t *af_city_cached_chunk(int32_t cx, int32_t cy) {
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    if (!cd) {
+        return NULL;
+    }
+    uint32_t slot = chunk_cache_slot(cx, cy);
+    if (!s_city_cache_valid[slot] || s_city_cache_cx[slot] != (int16_t)cx || s_city_cache_cy[slot] != (int16_t)cy) {
+        generate_chunk_tiles(cx, cy, cd, s_city_chunk_cache[slot]);
+        s_city_cache_cx[slot]    = (int16_t)cx;
+        s_city_cache_cy[slot]    = (int16_t)cy;
+        s_city_cache_valid[slot] = 1u;
+    }
+    return s_city_chunk_cache[slot];
 }
 
 uint8_t af_city_tile_at(int32_t tx, int32_t ty) {
     if (tx < 0 || ty < 0 || tx >= AF_CITY_TILES_W || ty >= AF_CITY_TILES_H) {
         return AF_CITY_TILE_WATER;
     }
-    int32_t cx = tx / AF_CITY_CHUNK_TILES;
-    int32_t cy = ty / AF_CITY_CHUNK_TILES;
-    int32_t lx = tx % AF_CITY_CHUNK_TILES;
-    int32_t ly = ty % AF_CITY_CHUNK_TILES;
-    uint8_t buf[AF_CITY_CHUNK_TILES * AF_CITY_CHUNK_TILES];
-    if (!af_city_unpack_chunk(cx, cy, buf)) {
+    const uint8_t *cp = af_city_cached_chunk(tx >> 4, ty >> 4);
+    if (!cp) {
         return AF_CITY_TILE_WATER;
     }
-    return buf[ly * AF_CITY_CHUNK_TILES + lx];
+    return cp[((ty & 15) << 4) | (tx & 15)];
 }
 
 static void ring_ensure_chunk_window(af_chunk_ring_t *ring, int32_t tx0, int32_t ty0) {
-    int32_t base_cx = tx0 / AF_CITY_CHUNK_TILES;
-    int32_t base_cy = ty0 / AF_CITY_CHUNK_TILES;
+    int32_t base_cx = tx0 >> 4;
+    int32_t base_cy = ty0 >> 4;
 
     ring->cache_base_cx = base_cx;
     ring->cache_base_cy = base_cy;
@@ -427,8 +431,8 @@ static void ring_ensure_chunk_window(af_chunk_ring_t *ring, int32_t tx0, int32_t
         for (int32_t dx = 0; dx < AF_RING_CACHE_CHUNKS_X; ++dx) {
             int32_t cx = base_cx + dx;
             int32_t cy = base_cy + dy;
-            int32_t sy = ((cy % AF_RING_CACHE_CHUNKS_Y) + AF_RING_CACHE_CHUNKS_Y) % AF_RING_CACHE_CHUNKS_Y;
-            int32_t sx = ((cx % AF_RING_CACHE_CHUNKS_X) + AF_RING_CACHE_CHUNKS_X) % AF_RING_CACHE_CHUNKS_X;
+            int32_t sy = (cy >= 0 && cy < 64) ? (int32_t)s_gen_mod3[cy] : (((cy % 3) + 3) % 3);
+            int32_t sx = (cx >= 0 && cx < 64) ? (int32_t)s_gen_mod3[cx] : (((cx % 3) + 3) % 3);
 
             if (!ring->slot_valid[sy][sx] ||
                 ring->slot_cx[sy][sx] != (int16_t)cx ||
@@ -448,16 +452,14 @@ uint8_t af_chunk_ring_tile_at(const af_chunk_ring_t *ring, int32_t tx, int32_t t
         return AF_CITY_TILE_WATER;
     }
     if (ring && ring->initialized) {
-        int32_t cx = tx / AF_CITY_CHUNK_TILES;
-        int32_t cy = ty / AF_CITY_CHUNK_TILES;
-        int32_t sy = cy % AF_RING_CACHE_CHUNKS_Y;
-        int32_t sx = cx % AF_RING_CACHE_CHUNKS_X;
+        int32_t cx = tx >> 4;
+        int32_t cy = ty >> 4;
+        int32_t sy = (int32_t)s_gen_mod3[cy];
+        int32_t sx = (int32_t)s_gen_mod3[cx];
         if (ring->slot_valid[sy][sx] &&
             ring->slot_cx[sy][sx] == (int16_t)cx &&
             ring->slot_cy[sy][sx] == (int16_t)cy) {
-            int32_t lx = tx % AF_CITY_CHUNK_TILES;
-            int32_t ly = ty % AF_CITY_CHUNK_TILES;
-            return ring->chunks[sy][sx][ly * AF_CITY_CHUNK_TILES + lx];
+            return ring->chunks[sy][sx][((ty & 15) << 4) | (tx & 15)];
         }
     }
     return af_city_tile_at(tx, ty);
@@ -601,12 +603,13 @@ const af_road_def_t *af_city_road_get(uint16_t idx) {
 }
 
 const af_road_def_t *af_city_road_at_chunk(int32_t cx, int32_t cy) {
-    for (uint16_t i = 0; i < AF_CITY_ROAD_COUNT; ++i) {
-        const af_road_def_t *r = &s_roads[i];
-        if (((int32_t)r->from_cx == cx && (int32_t)r->from_cy == cy) ||
-            ((int32_t)r->to_cx   == cx && (int32_t)r->to_cy   == cy)) {
-            return r;
-        }
+    const af_chunk_desc_t *cd = chunk_desc(cx, cy);
+    if (!cd) {
+        return NULL;
+    }
+    uint8_t rid = (uint8_t)(cd->flags_road >> 4);
+    if (rid < AF_CITY_ROAD_COUNT) {
+        return &s_roads[rid];
     }
     return NULL;
 }

@@ -216,7 +216,8 @@ static bool is_valid_scene(af_scene_id_t id) {
     return (id == AF_SCENE_TITLE) ||
            (id == AF_SCENE_TEST_ROOM) ||
            (id == AF_SCENE_PSEUDO3D_STREET) ||
-           (id == AF_SCENE_CITY_WORLD);
+           (id == AF_SCENE_CITY_WORLD) ||
+           (id == AF_SCENE_CH1_CAFE);
 }
 
 bool af_scene_init(af_scene_mgr_t *mgr, af_scene_id_t initial) {
@@ -258,10 +259,13 @@ af_scene_id_t af_scene_update(af_scene_mgr_t *mgr, uint16_t keys_down_mask) {
             af_scene_set(mgr, AF_SCENE_PSEUDO3D_STREET);
         } else if (keys_down_mask & AF_INPUT_B) {
             af_scene_set(mgr, AF_SCENE_TEST_ROOM);
+        } else if (keys_down_mask & AF_INPUT_L) {
+            af_scene_set(mgr, AF_SCENE_CH1_CAFE);
         }
     } else if (mgr->current == AF_SCENE_TEST_ROOM ||
                mgr->current == AF_SCENE_PSEUDO3D_STREET ||
-               mgr->current == AF_SCENE_CITY_WORLD) {
+               mgr->current == AF_SCENE_CITY_WORLD ||
+               mgr->current == AF_SCENE_CH1_CAFE) {
         if (keys_down_mask & AF_INPUT_SELECT) {
             af_scene_set(mgr, AF_SCENE_TITLE);
         }

@@ -36,7 +36,7 @@
 | **Residential District** | West | Quiet tree-lined homes, neighborhood streets | Arjun's Home (Investigation Board), Sio's Manor `[PROPOSED]`, Meera's Flat | Ch. 2, 9, 11, 14, 19 | Personal anchors and Arjun's evidence hub. |
 | **Krish's Estate** | Northwest inland | Elevated forest-ringed mansion overlooking city | Krish's Mansion (study, parlor, driveway) | Ch. 20 | Seat of Krish's private control; final confrontation. |
 | **Industrial District** | North | Warehouses, fabrication yards, freight lots | Industrial Alley, Union Hall `[PROPOSED]` | Ch. 4 | Site of Ch. 4 dockworker murder & misdirection. |
-| **Commercial Port** | Northeast coast | Container yards, cranes, customs docks | Port Warehouse (Ch. 7), Hidden Holding Facility (Ch. 18–20) | Ch. 4, 7, 18, 20 | Regional narcotics & trafficking transit corridor. |
+| **Commercial Port** | Northeast coast | Container yards, cranes, customs docks | Commercial Port Chase Corridor (Ch. 7), Hidden Holding Facility (Ch. 18–20) | Ch. 4, 7, 18, 20 | Regional narcotics & trafficking transit corridor. |
 | **Beach** | East / southeast | Sandy shore, coastal boardwalk, promenade | Beach Crash Site (Ch. 3), Coastal Promenade (Ch. 11) | Ch. 3, 11 | Plane crash site (John's ex-wife) & Ch. 11 date. |
 | **Hospital** | South | Modern medical complex with helipad & ER wing | Ashfall General Hospital (ER, Surgical Wing, Records) | Ch. 9, 15, 16, 17 | Rani's workplace; Kiran's surgery; Ch. 16 siege. |
 | **Airport** | Southwest | Regional runway, charter hangars, perimeter fence | Charter Hangars & Perimeter Road (Leona's base) | Ch. 18 | Leona's secret Messenger confession. |
