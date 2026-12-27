@@ -101,7 +101,9 @@ typedef struct {
     uint16_t   yaw_q8;     /* sub-degree heading for silky 65536-step turning */
     uint16_t   cam_yaw_q8; /* elastic camera chase heading */
     uint8_t    steer_ticks;/* progressive steering hold timer */
-    int8_t     lean_px;    /* horizontal visual banking offset (-5..+5) */
+    int8_t     lean_px;    /* horizontal visual banking offset (-6..+6) */
+    uint16_t   vel_yaw_q8; /* lagging drift velocity heading for arcade slip */
+    uint8_t    offroad;    /* 1 when tires leave asphalt (shoulder rumble) */
 } af_persp_vehicle_t;
 
 typedef struct {

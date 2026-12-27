@@ -5,8 +5,10 @@
 
 #ifndef ASHFALL_HOST_BUILD
 #define AF_IWRAM_FN __attribute__((section(".iwram"), target("arm"), long_call))
+#define AF_EWRAM_BSS __attribute__((section(".sbss")))
 #else
 #define AF_IWRAM_FN
+#define AF_EWRAM_BSS
 #endif
 
 /* Q8 sine LUT for 256-unit circle (0=East/+X, 64=South/+Y, 128=West/-X, 192=North/-Y) */
@@ -71,6 +73,8 @@ bool af_persp_vehicle_init(af_persp_vehicle_t *v, int32_t world_x, int32_t world
     v->cam_yaw_q8   = v->yaw_q8;
     v->steer_ticks  = 0;
     v->lean_px      = 0;
+    v->vel_yaw_q8   = v->yaw_q8;
+    v->offroad      = 0;
     return true;
 }
 
@@ -384,25 +388,62 @@ bool af_persp_vehicle_update(af_persp_vehicle_t *v, const af_chunk_ring_t *ring,
     if ((uint8_t)(v->yaw_q8 >> 8) != v->yaw) {
         v->yaw_q8     = (uint16_t)((uint16_t)v->yaw << 8);
         v->cam_yaw_q8 = v->yaw_q8;
+        v->vel_yaw_q8 = v->yaw_q8;
     }
 
-    /* Progressive speed-aware steering (fine lane precision on tap, brisk carving on hold) */
+    /* Check road vs off-road shoulder surface for tactile feedback */
+    {
+        int32_t wpx = AF_FIXED_TO_INT(v->x);
+        int32_t wpy = AF_FIXED_TO_INT(v->y);
+        int32_t wcx = wpx >> 7;
+        int32_t wcy = wpy >> 7;
+        bool on_asphalt = false;
+        if (wcx >= 0 && wcy >= 0 && wcx < AF_CITY_CHUNKS_X && wcy < AF_CITY_CHUNKS_Y &&
+            af_city_chunk_is_road(wcx, wcy)) {
+            int32_t lx = (wpx & 127) >> 3;
+            int32_t ly = (wpy & 127) >> 3;
+            uint8_t om = af_city_chunk_open_edges(wcx, wcy);
+            uint8_t nlo = 6u, nhi = 9u, elo = 6u, ehi = 9u;
+            af_city_chunk_road_half_span(wcx, wcy, false, &nlo, &nhi);
+            af_city_chunk_road_half_span(wcx, wcy, true,  &elo, &ehi);
+            if (((om & 3u) && lx >= (int32_t)nlo && lx <= (int32_t)nhi) ||
+                ((om & 12u) && ly >= (int32_t)elo && ly <= (int32_t)ehi) ||
+                (lx >= (int32_t)nlo && lx <= (int32_t)nhi && ly >= (int32_t)elo && ly <= (int32_t)ehi)) {
+                on_asphalt = true;
+            }
+        }
+        v->offroad = on_asphalt ? 0u : 1u;
+    }
+
+    /* Arcade speed-aware steering with brake-to-drift boost */
     int32_t mag_spd = (v->speed_q8 >= 0) ? v->speed_q8 : -v->speed_q8;
     int8_t  prev_steer = v->steer;
+    bool    handbrake  = ((input_mask & AF_INPUT_B) != 0u) && (mag_spd > 200);
     v->steer = 0;
     if (input_mask & (AF_INPUT_LEFT | AF_INPUT_RIGHT)) {
         if (input_mask & AF_INPUT_LEFT) v->steer = -1;
         else                            v->steer = 1;
 
         if (v->steer == prev_steer) {
-            if (v->steer_ticks < 16u) v->steer_ticks++;
+            if (v->steer_ticks < 18u) v->steer_ticks++;
         } else {
             v->steer_ticks = 0u;
         }
 
-        int32_t turn_q8 = (mag_spd < 48)
-            ? 256 /* ~1.4 deg gentle park pivot */
-            : (200 + ((int32_t)v->steer_ticks * 13)); /* 0.78 -> 1.59 units/frame */
+        int32_t turn_q8;
+        if (mag_spd < 48) {
+            turn_q8 = 260; /* nimble park pivot */
+        } else if (mag_spd < 280) {
+            turn_q8 = 240 + ((int32_t)v->steer_ticks * 14); /* crisp tight street cornering */
+        } else {
+            turn_q8 = 220 + ((int32_t)v->steer_ticks * 13); /* smooth high-speed carving */
+        }
+        if (handbrake) {
+            turn_q8 = (turn_q8 * 5) >> 2; /* +25% bite for controlled tail-out drift */
+        }
+        if (v->speed_q8 < -32) {
+            turn_q8 = -turn_q8; /* intuitive reverse steering */
+        }
         if (v->steer < 0) {
             v->yaw_q8 = (uint16_t)(v->yaw_q8 - (uint16_t)turn_q8);
         } else {
@@ -413,25 +454,44 @@ bool af_persp_vehicle_update(af_persp_vehicle_t *v, const af_chunk_ring_t *ring,
         v->steer_ticks = 0u;
     }
 
-    /* Elastic camera chase + visual car corner banking (-5..+5 px) */
+    /* Controlled arcade drift: velocity heading lags smoothly behind car heading */
+    {
+        int16_t slip_diff = (int16_t)(v->yaw_q8 - v->vel_yaw_q8);
+        int32_t grip_num  = handbrake ? 2 : ((mag_spd > 680 && v->steer != 0) ? 3 : 5);
+        v->vel_yaw_q8 = (uint16_t)(v->vel_yaw_q8 + ((slip_diff * grip_num) >> 3));
+        if (v->steer == 0 && (slip_diff > -48 && slip_diff < 48)) {
+            v->vel_yaw_q8 = v->yaw_q8;
+        }
+    }
+
+    /* Elastic camera chase + stronger visual car banking (-6..+6 px) */
     int16_t yaw_diff = (int16_t)(v->yaw_q8 - v->cam_yaw_q8);
     v->cam_yaw_q8 = (uint16_t)(v->cam_yaw_q8 + ((yaw_diff * 5) >> 3));
     if (v->steer == 0 && (yaw_diff > -32 && yaw_diff < 32)) {
         v->cam_yaw_q8 = v->yaw_q8;
     }
 
-    int8_t target_lean = (mag_spd >= 96) ? (int8_t)(v->steer * 5) : (int8_t)(v->steer * 2);
+    int8_t target_lean = (mag_spd >= 96) ? (int8_t)(v->steer * (handbrake ? 6 : 5)) : (int8_t)(v->steer * 2);
     if (v->lean_px < target_lean) v->lean_px++;
     else if (v->lean_px > target_lean) v->lean_px--;
 
-    /* Throttle / hard brake (B or DOWN) / gentle coast */
+    /* Throttle (snappy launch curve) / brake / mild off-road drag */
+    int32_t max_spd = v->offroad ? ((AF_PERSP_MAX_SPEED_Q8 * 3) >> 2) : AF_PERSP_MAX_SPEED_Q8;
     if (input_mask & (AF_INPUT_UP | AF_INPUT_A)) {
-        v->speed_q8 += 56;
-        if (v->speed_q8 > AF_PERSP_MAX_SPEED_Q8) {
-            v->speed_q8 = AF_PERSP_MAX_SPEED_Q8;
+        if (v->speed_q8 < max_spd) {
+            int32_t accel = (v->speed_q8 < 360) ? 72 : 54;
+            v->speed_q8 += accel;
+            if (v->speed_q8 > max_spd) {
+                v->speed_q8 = max_spd;
+            }
+        } else if (v->speed_q8 > max_spd) {
+            v->speed_q8 -= 28; /* smooth deceleration onto off-road cap */
+            if (v->speed_q8 < max_spd) {
+                v->speed_q8 = max_spd;
+            }
         }
     } else if (input_mask & (AF_INPUT_DOWN | AF_INPUT_B)) {
-        int32_t decel = (v->speed_q8 > 0) ? 84 : 52;
+        int32_t decel = (v->speed_q8 > 0) ? (handbrake && v->steer != 0 ? 34 : 88) : 56;
         v->speed_q8 -= decel;
         if ((input_mask & AF_INPUT_B) && !(input_mask & AF_INPUT_DOWN) && v->speed_q8 < 0) {
             v->speed_q8 = 0; /* B brakes cleanly to stop without unwanted reversing */
@@ -439,17 +499,18 @@ bool af_persp_vehicle_update(af_persp_vehicle_t *v, const af_chunk_ring_t *ring,
             v->speed_q8 = AF_PERSP_REV_SPEED_Q8;
         }
     } else {
-        if (v->speed_q8 > 22) {
-            v->speed_q8 -= 22;
-        } else if (v->speed_q8 < -22) {
-            v->speed_q8 += 22;
+        int32_t drag = v->offroad ? 34 : 20;
+        if (v->speed_q8 > drag) {
+            v->speed_q8 -= drag;
+        } else if (v->speed_q8 < -drag) {
+            v->speed_q8 += drag;
         } else {
             v->speed_q8 = 0;
         }
     }
 
-    int32_t fx = cos_q8_fine(v->yaw_q8);
-    int32_t fy = sin_q8_fine(v->yaw_q8);
+    int32_t fx = cos_q8_fine(v->vel_yaw_q8);
+    int32_t fy = sin_q8_fine(v->vel_yaw_q8);
     af_fixed_t dx = (af_fixed_t)(((int64_t)v->speed_q8 * (int64_t)fx) >> 8);
     af_fixed_t dy = (af_fixed_t)(((int64_t)v->speed_q8 * (int64_t)fy) >> 8);
 
@@ -458,7 +519,7 @@ bool af_persp_vehicle_update(af_persp_vehicle_t *v, const af_chunk_ring_t *ring,
     v->x = step_center_axis(ring, v->x, v->y, dx, true);
     v->y = step_center_axis(ring, v->y, v->x, dy, false);
 
-    /* Glancing slide preserves 75% momentum along clear axis; head-on stop bleeds speed to 0 */
+    /* Glancing slide preserves 7/8 momentum smoothly; head-on stop bleeds to 0 */
     if (v->x == prev_x && v->y == prev_y && (dx != 0 || dy != 0)) {
         v->speed_q8 = 0;
     } else if ((v->x == prev_x && dx != 0) || (v->y == prev_y && dy != 0)) {
@@ -939,30 +1000,12 @@ static uint8_t s_minimap_base_pix[AF_HUD_GAUGE_PX][AF_HUD_GAUGE_PX];
 static uint8_t s_minimap_work_pix[AF_HUD_GAUGE_PX][AF_HUD_GAUGE_PX];
 static bool    s_minimap_base_init = false;
 
-static const uint8_t s_minimap_col_lut[AF_CITY_TILE_COUNT] = {
-    5u, /* AF_CITY_TILE_EMPTY */
-    5u, /* AF_CITY_TILE_GROUND */
-    6u, /* AF_CITY_TILE_PAVEMENT */
-    1u, /* AF_CITY_TILE_ROAD_H */
-    1u, /* AF_CITY_TILE_ROAD_V */
-    1u, /* AF_CITY_TILE_ROAD_INT */
-    8u, /* AF_CITY_TILE_SHORE */
-    8u, /* AF_CITY_TILE_WATER */
-    7u, /* AF_CITY_TILE_FOREST */
-    5u, /* AF_CITY_TILE_BUILDING */
-    5u, /* AF_CITY_TILE_FENCE */
-    3u, /* AF_CITY_TILE_DOOR_ACCESSIBLE */
-    9u, /* AF_CITY_TILE_DOOR_MISSION */
-    4u, /* AF_CITY_TILE_DOOR_LOCKED */
-    5u, /* AF_CITY_TILE_PAD_SCENERY */
-    1u  /* AF_CITY_TILE_RUNWAY */
-};
-
 AF_IWRAM_FN bool af_hud_render_minimap_4bpp(int32_t player_x,
                                 int32_t player_y,
                                 uint8_t yaw,
                                 const af_chunk_ring_t *ring,
                                 uint32_t out_tiles[AF_HUD_GAUGE_TILES][8]) {
+    (void)ring;
     if (!out_tiles) {
         return false;
     }
@@ -995,71 +1038,143 @@ AF_IWRAM_FN bool af_hud_render_minimap_4bpp(int32_t player_x,
 
     memcpy(s_minimap_work_pix, s_minimap_base_pix, sizeof(s_minimap_base_pix));
 
-    int32_t p_tx = player_x >> 3;
-    int32_t p_ty = player_y >> 3;
-
-    /* Pre-resolve pointers for the 3x3 chunks overlapping [-16..+16] tiles (zero copy!) */
-    const uint8_t *chunk_ptrs[3][3];
-    int32_t c_base_cx = (p_tx - 16) >> 4;
-    int32_t c_base_cy = (p_ty - 16) >> 4;
-    for (int32_t rcy = 0; rcy < 3; ++rcy) {
-        int32_t gcy = c_base_cy + rcy;
-        for (int32_t rcx = 0; rcx < 3; ++rcx) {
-            int32_t gcx = c_base_cx + rcx;
-            const uint8_t *ptr = NULL;
-            if (gcx >= 0 && gcx < AF_CITY_CHUNKS_X && gcy >= 0 && gcy < AF_CITY_CHUNKS_Y) {
-                if (ring && ring->initialized) {
-                    uint8_t sy = s_gen_mod3[gcy];
-                    uint8_t sx = s_gen_mod3[gcx];
-                    if (ring->slot_valid[sy][sx] &&
-                        ring->slot_cx[sy][sx] == (int16_t)gcx &&
-                        ring->slot_cy[sy][sx] == (int16_t)gcy) {
-                        ptr = ring->chunks[sy][sx];
-                    }
-                }
-                if (!ptr) {
-                    ptr = af_city_cached_chunk(gcx, gcy);
-                }
-            }
-            chunk_ptrs[rcy][rcx] = ptr;
-        }
-    }
+    /* Heading-up zoomed-out rotating radar: 1 minimap px = 24 world px (~6 chunks diameter!) */
+    const int32_t scale_px = 24;
+    int32_t fx = af_persp_cos_q8(yaw);
+    int32_t fy = af_persp_sin_q8(yaw);
+    int32_t rx = -fy;
+    int32_t ry = fx;
 
     static const uint8_t s_row_dx_lim[17] = {
         16, 16, 16, 16, 16, 16, 15, 15, 14, 14, 13, 13, 11, 10, 9, 7, 5
     };
 
-    /* Ultra-fast circular row-span blit (~5 scanlines on GBA ARM7TDMI) */
-    for (int32_t dy = -16; dy <= 16; ++dy) {
-        int32_t py      = cy + dy;
-        int32_t wy_tile = p_ty + dy;
-        int32_t ady     = (dy >= 0) ? dy : -dy;
-        int32_t dx_lim  = (int32_t)s_row_dx_lim[ady];
-        uint8_t *dst    = &s_minimap_work_pix[py][cx - dx_lim];
+    /* Row-stepped heading-up 2x2 sampled radar (~4x faster on ARM7TDMI, identical bold street readability!) */
+    int32_t step_rx_q8 = rx * scale_px;
+    int32_t step_ry_q8 = ry * scale_px;
+    int32_t step_ux_q8 = fx * scale_px;
+    int32_t step_uy_q8 = fy * scale_px;
 
-        if (wy_tile < 0 || wy_tile >= AF_CITY_TILES_H) {
-            memset(dst, 8u, (size_t)(dx_lim * 2 + 1));
-            continue;
-        }
+    for (int32_t dy = -16; dy <= 16; dy += 2) {
+        int32_t py     = cy + dy;
+        int32_t ady    = (dy >= 0) ? dy : -dy;
+        int32_t dx_lim = (int32_t)s_row_dx_lim[ady];
+        int32_t dy1    = dy + 1;
+        int32_t dx1_lim = (dy1 <= 16) ? (int32_t)s_row_dx_lim[(dy1 >= 0) ? dy1 : -dy1] : -1;
+        uint8_t *dst0  = &s_minimap_work_pix[py][0];
+        uint8_t *dst1  = (dy1 <= 16) ? &s_minimap_work_pix[py + 1][0] : NULL;
 
-        int32_t rcy = (wy_tile >> 4) - c_base_cy;
-        int32_t ly_off = (wy_tile & 15) << 4;
-        int32_t wx_tile = p_tx - dx_lim;
-        for (int32_t i = 0; i <= dx_lim * 2; ++i, ++wx_tile) {
+        int32_t wx_q8 = (player_x << 8) - (dy * step_ux_q8) - (dx_lim * step_rx_q8);
+        int32_t wy_q8 = (player_y << 8) - (dy * step_uy_q8) - (dx_lim * step_ry_q8);
+        int32_t step2_rx = step_rx_q8 << 1;
+        int32_t step2_ry = step_ry_q8 << 1;
+
+        int32_t prev_gcx = -1, prev_gcy = -1;
+        bool c_water = false, c_road = false;
+        uint8_t c_base = 5u, c_om = 0u;
+        uint8_t c_nlo = 6u, c_nhi = 9u, c_elo = 6u, c_ehi = 9u;
+
+        for (int32_t dx = -dx_lim; dx <= dx_lim; dx += 2, wx_q8 += step2_rx, wy_q8 += step2_ry) {
+            int32_t wx = wx_q8 >> 8;
+            int32_t wy = wy_q8 >> 8;
             uint8_t col = 8u;
-            if (wx_tile >= 0 && wx_tile < AF_CITY_TILES_W) {
-                int32_t rcx = (wx_tile >> 4) - c_base_cx;
-                const uint8_t *cp = ((uint32_t)rcy < 3u && (uint32_t)rcx < 3u) ? chunk_ptrs[rcy][rcx] : NULL;
-                if (cp) {
-                    uint8_t tid = cp[ly_off | (wx_tile & 15)];
-                    col = (tid < AF_CITY_TILE_COUNT) ? s_minimap_col_lut[tid] : 5u;
+            if ((uint32_t)wx < (uint32_t)AF_CITY_WORLD_W && (uint32_t)wy < (uint32_t)AF_CITY_WORLD_H) {
+                int32_t gcx = wx >> 7;
+                int32_t gcy = wy >> 7;
+                if (gcx != prev_gcx || gcy != prev_gcy) {
+                    prev_gcx = gcx;
+                    prev_gcy = gcy;
+                    c_water = af_city_chunk_is_water(gcx, gcy);
+                    if (!c_water) {
+                        af_district_t d = af_city_district_at_chunk(gcx, gcy);
+                        c_base = (d == AF_DISTRICT_KRISH_ESTATE) ? 7u : (d == AF_DISTRICT_BEACH ? 6u : 5u);
+                        c_road = af_city_chunk_is_road(gcx, gcy);
+                        if (c_road) {
+                            c_om = af_city_chunk_open_edges(gcx, gcy);
+                            af_city_chunk_road_half_span(gcx, gcy, false, &c_nlo, &c_nhi);
+                            af_city_chunk_road_half_span(gcx, gcy, true,  &c_elo, &c_ehi);
+                        }
+                    }
+                }
+                if (!c_water) {
+                    col = c_base;
+                    if (c_road) {
+                        int32_t lx = (wx & 127) >> 3;
+                        int32_t ly = (wy & 127) >> 3;
+                        bool on_ns = ((c_om & 1u) && ly <= (int32_t)c_ehi && lx >= (int32_t)c_nlo - 1 && lx <= (int32_t)c_nhi + 1) ||
+                                     ((c_om & 2u) && ly >= (int32_t)c_elo && lx >= (int32_t)c_nlo - 1 && lx <= (int32_t)c_nhi + 1);
+                        bool on_ew = ((c_om & 4u) && lx <= (int32_t)c_nhi && ly >= (int32_t)c_elo - 1 && ly <= (int32_t)c_ehi + 1) ||
+                                     ((c_om & 8u) && lx >= (int32_t)c_nlo && ly >= (int32_t)c_elo - 1 && ly <= (int32_t)c_ehi + 1);
+                        if (on_ns || on_ew ||
+                            (lx >= (int32_t)c_nlo - 1 && lx <= (int32_t)c_nhi + 1 &&
+                             ly >= (int32_t)c_elo - 1 && ly <= (int32_t)c_ehi + 1)) {
+                            col = 1u;
+                        }
+                    }
                 }
             }
-            dst[i] = col;
+            int32_t px0 = cx + dx;
+            dst0[px0] = col;
+            if (dx + 1 <= dx_lim) dst0[px0 + 1] = col;
+            if (dst1) {
+                if (dx >= -dx1_lim && dx <= dx1_lim) dst1[px0] = col;
+                if (dx + 1 >= -dx1_lim && dx + 1 <= dx1_lim) dst1[px0 + 1] = col;
+            }
         }
     }
 
-    /* Pack 40x40 byte nibbles into 25 4bpp GBA tiles sequentially (only 200 word writes!) */
+    /* Rotate nearby landmarks onto the radar (green=ACCESSIBLE, amber=MISSION, red=LOCKED) */
+    for (uint16_t k = 0; k < af_city_landmark_count(); ++k) {
+        const af_landmark_t *lm = af_city_landmark_get(k);
+        if (!lm) continue;
+        int32_t lx = lm->world_x - player_x;
+        int32_t ly = lm->world_y - player_y;
+        if (lx < -440 || lx > 440 || ly < -440 || ly > 440) continue;
+        int32_t u = (lx * rx + ly * ry) >> 8;
+        int32_t f = (lx * fx + ly * fy) >> 8;
+        int32_t mx = cx + (u / scale_px);
+        int32_t my = cy - (f / scale_px);
+        int32_t ddx = mx - cx, ddy = my - cy;
+        if (ddx * ddx + ddy * ddy <= 15 * 15) {
+            uint8_t mc = (lm->tag == AF_INTERIOR_ACCESSIBLE) ? 3u :
+                         ((lm->tag == AF_INTERIOR_MISSION_ONLY) ? 9u :
+                          ((lm->tag == AF_INTERIOR_LOCKED_UNTIL_CHAPTER) ? 4u : 2u));
+            s_minimap_work_pix[my][mx] = mc;
+            if (mx + 1 < AF_HUD_GAUGE_PX) s_minimap_work_pix[my][mx + 1] = mc;
+            if (my + 1 < AF_HUD_GAUGE_PX) s_minimap_work_pix[my + 1][mx] = mc;
+        }
+    }
+
+    /* Rotating North compass pip on outer metallic rim (North = -Y = (0, -1)) */
+    {
+        int32_t nu = (-ry * 18) >> 8;
+        int32_t nf = (-fy * 18) >> 8;
+        int32_t nx = cx + nu;
+        int32_t ny = cy - nf;
+        if (nx >= 1 && nx < AF_HUD_GAUGE_PX - 1 && ny >= 1 && ny < AF_HUD_GAUGE_PX - 1) {
+            s_minimap_work_pix[ny][nx]     = 4u;
+            s_minimap_work_pix[ny][nx - 1] = 4u;
+            s_minimap_work_pix[ny][nx + 1] = 4u;
+            s_minimap_work_pix[ny - 1][nx] = 4u;
+            s_minimap_work_pix[ny + 1][nx] = 4u;
+        }
+    }
+
+    /* Crisp fixed forward directional chevron arrow at center (points UP = heading) */
+    s_minimap_work_pix[cy - 3][cx]     = 9u;
+    s_minimap_work_pix[cy - 2][cx - 1] = 9u;
+    s_minimap_work_pix[cy - 2][cx]     = 2u;
+    s_minimap_work_pix[cy - 2][cx + 1] = 9u;
+    s_minimap_work_pix[cy - 1][cx - 2] = 9u;
+    s_minimap_work_pix[cy - 1][cx - 1] = 2u;
+    s_minimap_work_pix[cy - 1][cx]     = 2u;
+    s_minimap_work_pix[cy - 1][cx + 1] = 2u;
+    s_minimap_work_pix[cy - 1][cx + 2] = 9u;
+    s_minimap_work_pix[cy][cx - 2]     = 9u;
+    s_minimap_work_pix[cy][cx]         = 1u;
+    s_minimap_work_pix[cy][cx + 2]     = 9u;
+
+    /* Pack 40x40 byte nibbles into 25 4bpp GBA tiles sequentially */
     for (int32_t ty = 0; ty < AF_HUD_GAUGE_TILE_W; ++ty) {
         for (int32_t tx = 0; tx < AF_HUD_GAUGE_TILE_W; ++tx) {
             int32_t ti = ty * AF_HUD_GAUGE_TILE_W + tx;
@@ -1075,19 +1190,11 @@ AF_IWRAM_FN bool af_hud_render_minimap_4bpp(int32_t player_x,
             }
         }
     }
-
-    /* Gold arrow showing vehicle/player yaw direction in center */
-    int32_t fx = af_persp_cos_q8(yaw);
-    int32_t fy = af_persp_sin_q8(yaw);
-    int32_t tip_x = cx + ((fx * 5) >> 8);
-    int32_t tip_y = cy + ((fy * 5) >> 8);
-    draw_line_4bpp(out_tiles, cx, cy, tip_x, tip_y, 9u);
-    plot_4bpp(out_tiles, cx, cy, 2u);
     return true;
 }
 
-static uint32_t s_speedo_base[AF_HUD_GAUGE_TILES][8];
-static bool     s_speedo_base_init = false;
+static AF_EWRAM_BSS uint32_t s_speedo_base[AF_HUD_GAUGE_TILES][8];
+static bool                  s_speedo_base_init = false;
 
 bool af_hud_render_speedo_4bpp(int32_t speed_q8,
                                uint32_t out_tiles[AF_HUD_GAUGE_TILES][8]) {
@@ -1233,7 +1340,7 @@ bool af_debug_map_render_4bpp(uint32_t out_tiles[AF_DEBUG_MAP_TILES][8]) {
                 }
             }
 
-            /* Connected road edges: center + directional arms matching open_edges */
+            /* Connected road edges: bold center + directional arms matching open_edges */
             if (af_city_chunk_is_road(cx, cy)) {
                 uint8_t rcol = af_city_chunk_is_major_road(cx, cy) ? 10u : 15u;
                 uint8_t om = af_city_chunk_open_edges(cx, cy);

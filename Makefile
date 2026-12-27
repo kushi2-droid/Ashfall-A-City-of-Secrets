@@ -20,7 +20,7 @@ GRIT        := $(DEVKITPRO)/tools/bin/grit
 GBA_CFLAGS  := -std=gnu99 -mthumb -mthumb-interwork -O2 -Wall -Wextra -I$(INC_DIR) -I$(ASSET_OUT) -I$(DEVKITPRO)/libgba/include
 GBA_LDFLAGS := -specs=gba.specs -mthumb -mthumb-interwork -L/opt/devkitpro/libgba/lib -lgba
 
-LOGIC_SRCS := $(SRC_DIR)/story_state.c $(SRC_DIR)/ending_logic.c $(SRC_DIR)/core_engine.c $(SRC_DIR)/pseudo3d.c $(SRC_DIR)/city_world.c $(SRC_DIR)/road_tile_kit.c $(SRC_DIR)/perspective_city.c $(SRC_DIR)/street_life.c $(SRC_DIR)/gameplay_ch1.c
+LOGIC_SRCS := $(SRC_DIR)/story_state.c $(SRC_DIR)/ending_logic.c $(SRC_DIR)/core_engine.c $(SRC_DIR)/pseudo3d.c $(SRC_DIR)/city_world.c $(SRC_DIR)/road_tile_kit.c $(SRC_DIR)/perspective_city.c $(SRC_DIR)/street_life.c $(SRC_DIR)/gameplay_ch1.c $(SRC_DIR)/poly3d.c
 ASSET_SRCS := \
 	$(ASSET_OUT)/char_arjun_16x32.c \
 	$(ASSET_OUT)/char_npc_16x32.c \
@@ -112,6 +112,7 @@ test: $(BUILD_DIR)
 	$(HOST_CC) $(HOST_CFLAGS) $(LOGIC_SRCS) $(TEST_DIR)/test_city_world.c -o $(BUILD_DIR)/test_city_world
 	$(HOST_CC) $(HOST_CFLAGS) $(LOGIC_SRCS) $(TEST_DIR)/test_perspective_city.c -o $(BUILD_DIR)/test_perspective_city
 	$(HOST_CC) $(HOST_CFLAGS) $(LOGIC_SRCS) $(TEST_DIR)/test_gameplay_ch1.c -o $(BUILD_DIR)/test_gameplay_ch1
+	$(HOST_CC) $(HOST_CFLAGS) $(LOGIC_SRCS) $(TEST_DIR)/test_poly3d.c -o $(BUILD_DIR)/test_poly3d
 	./$(BUILD_DIR)/test_ending_logic
 	./$(BUILD_DIR)/test_story_state
 	./$(BUILD_DIR)/test_core_engine
@@ -119,6 +120,7 @@ test: $(BUILD_DIR)
 	./$(BUILD_DIR)/test_city_world
 	./$(BUILD_DIR)/test_perspective_city
 	./$(BUILD_DIR)/test_gameplay_ch1
+	./$(BUILD_DIR)/test_poly3d
 
 rom: $(BUILD_DIR) $(ASSET_SRCS)
 	@command -v $(GBA_CC) >/dev/null 2>&1 || { echo "ERROR: devkitARM not found at $(GBA_CC). Install devkitPro + libgba first."; exit 1; }
