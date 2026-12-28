@@ -1,41 +1,145 @@
-# ASHFALL — Antigravity Skill Pack
+# Ashfall: A City of Secrets
 
-Built from Part VIII of the ASHFALL Final Master Production Bible (canon-locked, December 2026).
+A **20-chapter stylized low-poly detective action-adventure** built in **Unity (C#, Universal Render Pipeline)** targeting **WebGL first**, with custom regenerable **Blender** characters and animations.
 
-## What is inside
+Investigate linked crimes across **Ashfall**, a coastal city with nine districts, an enterable cafe, patrolling citizens, drivable vehicles, and a mystery where justice can be bent.
+
+> **Note:** The earlier GBA / C99 / devkitARM prototype is retired and preserved in git history (`v0.1`, `v0.2`). Active development is on Unity 6 (URP) + Blender + WebGL.
+
+---
+
+## Current Status — Milestone 7 Complete ✅
+
+| # | Milestone | Status |
+|---|---|---|
+| 1 | City layout: 9 coastal districts from `docs/ashfall_map.png` | Done |
+| 2 | Playable Arjun + high-angled follow camera | Done |
+| 3 | Downtown roundabout plaza, avenues, crosswalks | Done |
+| 4 | Downtown greybox buildings & enterable Cafe | Done |
+| 5 | Patrolling NPCs (plaza, crosswalks, Cafe staff) | Done |
+| 6 | Drivable Sedan & Street Motorcycle with collisions | Done |
+| 7 | **Custom Blender low-poly characters & baked animations** | **Done** |
+| 8 | Chapter 1 playable (*The Last Cup* — start to "Gotcha.") | Next |
+| 9 | Remaining districts & chapters | Planned |
+
+---
+
+## Screenshots
+
+### Blender Character Lineup & Animations
+All characters share a single 22-bone armature (`Ashfall_Rig`, 1.80 m tall, Z-up → Y-up `+Z` forward in Unity) with 4 isolated animation clips (`Idle`, `Walk`, `Sprint`, `RideMoto`) and tiny `64×16` point-filtered palette atlases (**1 draw call per character, ~3.9 KB total textures**).
+
+![Blender Character Lineup](art/renders/characters_lineup.png)
+
+| Walk Pose | Athletic Sprint Pose | Motorcycle Ride Pose |
+|---|---|---|
+| ![Walk](art/renders/characters_walk_pose.png) | ![Sprint](art/renders/characters_sprint_pose.png) | ![RideMoto](art/renders/characters_ridemoto_pose.png) |
+
+### In-Engine Unity 6 (URP) — Milestone 7
+| Follow Camera (`15.5 m`) | Cafe Cutaway (`12.5 m`) |
+|---|---|
+| ![Plaza Follow Cam](docs/screenshots/m7_plaza_walk.png) | ![Cafe Cutaway](docs/screenshots/m7_cafe_staff.png) |
+
+| Arjun Close-Up | Motorcycle Rider Alignment |
+|---|---|
+| ![Arjun Close-Up](docs/screenshots/m7_arjun_closeup.png) | ![Motorcycle Rider](docs/screenshots/m7_moto_side.png) |
+
+### City Layout Reference
+![Ashfall City Map](docs/ashfall_map.png)
+
+---
+
+## Character Pipeline & Budgets
+
+Generated deterministically by [`art/scripts/build_characters.py`](art/scripts/build_characters.py) (Blender 5.3+):
+
+| Asset | Role | Triangles | FBX Size |
+|---|---|---:|---:|
+| `Char_DetectiveCoat.fbx` | Arjun & motorcycle rider | 1,752 | ~96 KB |
+| `Char_CafeApron.fbx` | Barista (teal apron) & floor server (burgundy apron) | 1,628 | ~94 KB |
+| `Char_CitizenJacket.fbx` | Casual plaza & crosswalk pedestrians | 1,464 | ~90 KB |
+| `Char_CitizenCoat.fbx` | Tailored coat & scarf pedestrians | 1,452 | ~90 KB |
+| `Anim_Idle.fbx` | 1.97 s looping idle breathing | — | ~229 KB |
+| `Anim_Walk.fbx` | 0.97 s looping stride cycle | — | ~204 KB |
+| `Anim_Sprint.fbx` | 0.63 s looping athletic sprint (`25.8°` chest tilt) | — | ~183 KB |
+| `Anim_RideMoto.fbx` | 1.17 s looping seated motorcycle grip (2-bone IK) | — | ~200 KB |
+
+**WebGL Build (Milestone 7, Brotli compressed):** `~14.6 MB` total (`~5.2 MB` data, `~9.3 MB` WASM, `~71 KB` framework, `~28 KB` loader).
+
+---
+
+## Controls (WebGL Preview)
+
+- **WASD / Arrow keys:** Walk (`4.5 m/s`) or Drive (`Sedan` / `Motorcycle`)
+- **Shift + WASD:** Sprint (`12 m/s`)
+- **E:** Enter / Exit nearby Sedan or Street Motorcycle
+- **Space:** Brake while driving
+- **Mouse wheel:** Zoom (`8–75 m`; defaults to `15.5 m` outside, smoothly tightens to `12.5 m` inside the Cafe)
+- **M:** Toggle Top-Down City Map
+- **R:** Reset distance/time marker
+- **H:** Toggle HUD
+
+---
+
+## Project Structure
+
+```text
+Assets/_Ashfall/
+  Art/Characters/          # Exported Blender FBXs, 64x16 palette PNGs, AnimatorController
+  Camera/                  # HighAngledFollowCamera (smooth zoom + interior cutaway zoom)
+  Characters/              # AshfallCharacterAnimator (zero-alloc Animator driver)
+  Data/                    # ScriptableObject configs (city, roads, buildings, NPCs, player, vehicles)
+  Editor/                  # Scene builders, Blender importer pipeline, Milestone 7 verifier
+  NPC/                     # WaypointPatrolNpc (anti-stuck CharacterController patrols)
+  Player/                  # ArjunMovementController
+  UI/                      # ScaleCheckHud
+  Vehicles/                # VehicleController, PlayerVehicleInteraction
+  World/                   # CityLabelBillboard, InteriorRoofToggle
+art/
+  scripts/build_characters.py   # Regenerable bpy generator script
+  source/ashfall_characters.blend
+  renders/                      # Blender studio preview renders
+docs/
+  ashfall_map.png               # One-third scale city map reference
+  screenshots/                  # Unity URP Milestone 7 captures
+.agents/                        # Ashfall studio workflow, canon, roadmap, and agent roles
+AGENTS.md                       # Project rules and technical constraints
 ```
-.agent/
-  rules/ashfall-canon.md                 always-on canon rule
-  workflows/ashfall-verify.md            /ashfall-verify: lint + host tests + matrix + budget
-  skills/
-    ashfall-canon-guardian/              story/canon gatekeeper (+ canon_lint.py)
-    gba-systems-engineer/                C99, devkitARM, libgba, saves, memory (+ verify_host.sh, budget_check.py)
-    pseudo3d-graphics-engineer/          camera, layers, OAM depth, VRAM
-    blender-asset-artist/                Blender to grit pipeline (+ convert_assets.sh)
-    open-world-designer/                 map, streaming, interiors, 20 missions
-    qa-testing-engineer/                 honest verification (+ ending_matrix.py)
-    ashfall-audio-composer/              music themes: 17 Google AI Studio (Lyria) cue prompts, API script, GBA audio prep, ROM audio budget
+
+---
+
+## Quick Start
+
+### 1. Open in Unity (6000.7+ URP with WebGL Build Support)
+1. Install **Git** and **Git LFS** (`git lfs install`), then clone this repo.
+2. Copy `Assets/_Ashfall/` into a Unity URP project (or open the project containing `Assets/_Ashfall/`).
+3. Use the **Ashfall** menu items to rebuild scenes from code (no hand-edited `.unity` files):
+   - `Ashfall/Import & Setup Blender Characters`
+   - `Ashfall/Build City Layout`
+   - `Ashfall/Build Downtown Roads`
+   - `Ashfall/Build Downtown Buildings`
+   - `Ashfall/Build Downtown NPCs`
+   - `Ashfall/Setup Arjun & Follow Camera`
+   - `Ashfall/Build Downtown Vehicles`
+   - `Ashfall/Verify Milestone 7 Characters`
+
+### 2. Regenerate Blender Characters
+```powershell
+blender --background --python art/scripts/build_characters.py
 ```
+Exports all 4 rest-pose character FBXs, 4 isolated animation FBXs, 7 palette PNGs, `.blend` master source, and studio preview renders.
 
-## Install
-- **One project:** copy the `.agent/` folder into the root of the ASHFALL repo (next to `Makefile`, `src/`, `docs/`).
-- **All projects:** copy the folders in `.agent/skills/` into `~/.gemini/antigravity/skills/`.
+---
 
-Antigravity reads each skill's `name` and `description` and loads the full instructions only when a task matches, so keep descriptions specific if you edit them. Set `ashfall-canon.md` to "Always On" in the Rules panel.
+## Setting Overview
 
-## Music from Google AI Studio
-1. `python3 .agent/skills/ashfall-audio-composer/scripts/generate_music.py --list` shows the 17 cues.
-2. Paste a prompt into the AI Studio music playground (`--print main_theme`, or read `references/ai-studio-prompts.md`), or call the Gemini API with `GEMINI_API_KEY` set: `--id main_theme --model lyria-3-clip-preview` to sketch, then `lyria-3.5` for the full take.
-3. `gba_audio_prep.sh <take.mp3> <cue_id>` makes an 8-bit mono GBA loop; `audio_budget.py` checks the 1.5 MB soundtrack budget.
-The API script follows Google's public docs but has not been run against the live service; check the first response by hand.
+- **City:** Eastern coastline, no river, no ring highway. Nine fixed districts: **Downtown**, **Old Ashfall**, **Residential**, **Krish's Estate**, **Industrial**, **Commercial Port**, **Beach**, **Hospital**, and **Airport**.
+- **Scale:** One-third scale (~2.6 km × 1.7 km) for solo development.
+- **Core Cast:** Arjun (suspended detective), Rani (surgeon), Kiran (officer), Varun (cyber officer), Krish (civic leader), Leona (pilot).
+- Full canon and roadmap live in `.agents/skills/ashfall-studio/references/`.
 
-## Quick checks (run from the repo root)
-```
-python3 .agent/skills/ashfall-canon-guardian/scripts/canon_lint.py .
-bash    .agent/skills/gba-systems-engineer/scripts/verify_host.sh
-python3 .agent/skills/gba-systems-engineer/scripts/budget_check.py
-python3 .agent/skills/qa-testing-engineer/scripts/ending_matrix.py
-```
+---
 
-## Read first
-`ashfall-canon-guardian/references/known-bible-conflicts.md` lists stale text and real ambiguities found inside the bible (for example the Ch. 2 family tree wording and Branch A's outcome for Krish). Those need creator answers before the related content is built.
+## License & Originality
+
+All assets, code, maps, names, and story content are original work for **Ashfall: A City of Secrets**.
