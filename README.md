@@ -8,7 +8,7 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 
 ---
 
-## Current Status — Milestone 7 Complete ✅
+## Current Status — Milestone 8 Complete ✅
 
 | # | Milestone | Status |
 |---|---|---|
@@ -18,9 +18,9 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 | 4 | Downtown greybox buildings & enterable Cafe | Done |
 | 5 | Patrolling NPCs (plaza, crosswalks, Cafe staff) | Done |
 | 6 | Drivable Sedan & Street Motorcycle with collisions | Done |
-| 7 | **Custom Blender low-poly characters & baked animations** | **Done** |
-| 8 | Chapter 1 playable (*The Last Cup* — start to "Gotcha.") | Next |
-| 9 | Remaining districts & chapters | Planned |
+| 7 | Custom Blender low-poly characters & baked animations | Done |
+| 8 | **Chapter 1 playable (*The Last Cup* — start to "Gotcha.")** | **Done** |
+| 9 | Remaining districts, connecting roads & chapters | Next |
 
 ---
 
@@ -43,6 +43,11 @@ All characters share a single 22-bone armature (`Ashfall_Rig`, 1.80 m tall, Z-up
 | Arjun Close-Up | Motorcycle Rider Alignment |
 |---|---|
 | ![Arjun Close-Up](docs/screenshots/m7_arjun_closeup.png) | ![Motorcycle Rider](docs/screenshots/m7_moto_side.png) |
+
+### Chapter 1 — *The Last Cup* (Unity 6 URP)
+| All 7 Cafe Inspection Areas & Props | Inside Cafe Cutaway (`12.5 m`) |
+|---|---|
+| ![Chapter 1 Overview](docs/screenshots/m8_cafe_all7_overview.png) | ![Chapter 1 Hotspots](docs/screenshots/m8_cafe_hotspots.png) |
 
 ### City Layout Reference
 ![Ashfall City Map](docs/ashfall_map.png)
@@ -72,7 +77,9 @@ Generated deterministically by [`art/scripts/build_characters.py`](art/scripts/b
 
 - **WASD / Arrow keys:** Walk (`4.5 m/s`) or Drive (`Sedan` / `Motorcycle`)
 - **Shift + WASD:** Sprint (`12 m/s`)
-- **E:** Enter / Exit nearby Sedan or Street Motorcycle
+- **E:** Inspect nearby Chapter 1 clue / Enter or Exit nearby Sedan or Street Motorcycle
+- **J:** Open Case Notebook / Deduction Checkpoint (once all 7 clues are logged)
+- **1 / 2 / 3:** Choose deduction answer
 - **Space:** Brake while driving
 - **Mouse wheel:** Zoom (`8–75 m`; defaults to `15.5 m` outside, smoothly tightens to `12.5 m` inside the Cafe)
 - **M:** Toggle Top-Down City Map
