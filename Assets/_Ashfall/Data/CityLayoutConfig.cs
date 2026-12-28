@@ -79,7 +79,7 @@ namespace Ashfall.Data
         {
             groundWidth = 2600f;
             groundDepth = 1733f;
-            groundColor = new Color32(92, 97, 87, 255);
+            groundColor = new Color32(84, 94, 82, 255);
 
             seaColor = new Color32(27, 94, 130, 255);
             shoreColor = new Color32(194, 173, 136, 255);
@@ -158,7 +158,7 @@ namespace Ashfall.Data
                     rotationY = 0f,
                     height = 0.30f,
                     elevation = 0.05f,
-                    color = new Color32(230, 184, 76, 255),
+                    color = new Color32(168, 166, 158, 255),
                     labelHeightOffset = 45f,
                     labelOffsetXZ = new Vector2(0f, 148f)
                 },
@@ -170,7 +170,7 @@ namespace Ashfall.Data
                     rotationY = 0f,
                     height = 0.30f,
                     elevation = 0.05f,
-                    color = new Color32(201, 122, 78, 255),
+                    color = new Color32(156, 118, 96, 255),
                     labelHeightOffset = 45f
                 },
                 new DistrictSpec
@@ -181,7 +181,7 @@ namespace Ashfall.Data
                     rotationY = 0f,
                     height = 0.30f,
                     elevation = 0.05f,
-                    color = new Color32(107, 168, 106, 255),
+                    color = new Color32(96, 134, 92, 255),
                     labelHeightOffset = 45f
                 },
                 new DistrictSpec
@@ -192,7 +192,7 @@ namespace Ashfall.Data
                     rotationY = 0f,
                     height = 0.30f,
                     elevation = 52.05f,
-                    color = new Color32(142, 91, 168, 255),
+                    color = new Color32(118, 108, 128, 255),
                     labelHeightOffset = 45f
                 },
                 new DistrictSpec
@@ -203,7 +203,7 @@ namespace Ashfall.Data
                     rotationY = 0f,
                     height = 0.30f,
                     elevation = 0.05f,
-                    color = new Color32(115, 130, 144, 255),
+                    color = new Color32(116, 122, 128, 255),
                     labelHeightOffset = 45f
                 },
                 new DistrictSpec
@@ -214,18 +214,18 @@ namespace Ashfall.Data
                     rotationY = -18f,
                     height = 0.30f,
                     elevation = 0.05f,
-                    color = new Color32(65, 126, 179, 255),
+                    color = new Color32(94, 112, 128, 255),
                     labelHeightOffset = 45f
                 },
                 new DistrictSpec
                 {
                     displayName = "Beach",
-                    centerXZ = new Vector2(790f, -65f),
-                    sizeXZ = new Vector2(120f, 620f),
-                    rotationY = 8f,
+                    centerXZ = new Vector2(835f, -95f),
+                    sizeXZ = new Vector2(130f, 640f),
+                    rotationY = 4f,
                     height = 0.30f,
                     elevation = 0.05f,
-                    color = new Color32(238, 213, 136, 255),
+                    color = new Color32(220, 200, 154, 255),
                     labelHeightOffset = 45f
                 },
                 new DistrictSpec
@@ -236,7 +236,7 @@ namespace Ashfall.Data
                     rotationY = 15f,
                     height = 0.30f,
                     elevation = 0.05f,
-                    color = new Color32(184, 90, 107, 255),
+                    color = new Color32(122, 116, 118, 255),
                     labelHeightOffset = 45f
                 },
                 new DistrictSpec
@@ -247,7 +247,7 @@ namespace Ashfall.Data
                     rotationY = 0f,
                     height = 0.30f,
                     elevation = 0.05f,
-                    color = new Color32(61, 163, 155, 255),
+                    color = new Color32(96, 138, 132, 255),
                     labelHeightOffset = 45f
                 }
             };

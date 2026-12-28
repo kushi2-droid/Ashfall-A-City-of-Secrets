@@ -8,19 +8,20 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 
 ---
 
-## Current Status — Milestone 8 Complete ✅
+## Current Status — Milestone 9 Complete ✅
 
 | # | Milestone | Status |
 |---|---|---|
 | 1 | City layout: 9 coastal districts from `docs/ashfall_map.png` | Done |
 | 2 | Playable Arjun + high-angled follow camera | Done |
 | 3 | Downtown roundabout plaza, avenues, crosswalks | Done |
-| 4 | Downtown greybox buildings & enterable Cafe | Done |
+| 4 | Downtown buildings & enterable Cafe (all 28 redesigned) | Done |
 | 5 | Patrolling NPCs (plaza, crosswalks, Cafe staff) | Done |
 | 6 | Drivable Sedan & Street Motorcycle with collisions | Done |
 | 7 | Custom Blender low-poly characters & baked animations | Done |
-| 8 | **Chapter 1 playable (*The Last Cup* — start to "Gotcha.")** | **Done** |
-| 9 | Remaining districts, connecting roads & chapters | Next |
+| 8 | Chapter 1 playable (*The Last Cup* — start to "Gotcha.") | Done |
+| 9 | **Full 9-district city map, connecting roads & Downtown skyline polish** | **Done** |
+| 10 | Chapter 2 & outer district building interiors | Next |
 
 ---
 
@@ -49,6 +50,21 @@ All characters share a single 22-bone armature (`Ashfall_Rig`, 1.80 m tall, Z-up
 |---|---|
 | ![Chapter 1 Overview](docs/screenshots/m8_cafe_all7_overview.png) | ![Chapter 1 Hotspots](docs/screenshots/m8_cafe_hotspots.png) |
 
+### Full 9-District City Map & Redesigned Downtown (Milestone 9)
+All 28 Downtown buildings redesigned across 4 stylized low-poly archetypes (`GlassTower`, `ArtDecoOffice`, `CornerShop`, `LowTownhouse`), paired with a tiered roundabout fountain, rounded multi-puff plaza trees, warm streetlamps, grounded steel-posted Cafe awning & fascia sign, muted coastal district palettes, 9 canon-locked connecting roads, and framed twin-post exit signposts.
+
+| Downtown Skyline (All 28 Buildings) | Roundabout Fountain & Plaza Street View |
+|---|---|
+| ![Downtown Skyline](docs/screenshots/m9_downtown_skyline.png) | ![Plaza Street](docs/screenshots/m9_downtown_plaza_street.png) |
+
+| Polished Enterable Cafe Exterior | Coastal Beach & Commercial Port T-Junction |
+|---|---|
+| ![Cafe Exterior](docs/screenshots/m9_downtown_cafe_exterior.png) | ![Port & Beach](docs/screenshots/m9_port_beach.png) |
+
+| Live Full 9-District Top-Down Map (`M`) |
+|---|
+| ![Full City Map](docs/screenshots/m9_topdown_full_map.png) |
+
 ### City Layout Reference
 ![Ashfall City Map](docs/ashfall_map.png)
 
@@ -69,7 +85,7 @@ Generated deterministically by [`art/scripts/build_characters.py`](art/scripts/b
 | `Anim_Sprint.fbx` | 0.63 s looping athletic sprint (`25.8°` chest tilt) | — | ~183 KB |
 | `Anim_RideMoto.fbx` | 1.17 s looping seated motorcycle grip (2-bone IK) | — | ~200 KB |
 
-**WebGL Build (Milestone 7, Brotli compressed):** `~14.6 MB` total (`~5.2 MB` data, `~9.3 MB` WASM, `~71 KB` framework, `~28 KB` loader).
+**WebGL Build (Milestone 9, Brotli compressed):** `14.73 MB` (`14,733,678` bytes total, `0` errors).
 
 ---
 

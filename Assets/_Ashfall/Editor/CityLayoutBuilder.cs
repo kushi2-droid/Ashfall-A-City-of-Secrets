@@ -398,8 +398,8 @@ namespace Ashfall.Editor
             };
 
             Color baseWhite = Color.white;
-            Color minorLine = new Color(0.86f, 0.86f, 0.86f, 1f);
-            Color majorLine = new Color(0.72f, 0.72f, 0.72f, 1f);
+            Color minorLine = new Color(0.97f, 0.97f, 0.97f, 1f);
+            Color majorLine = new Color(0.93f, 0.93f, 0.93f, 1f);
 
             Color[] pixels = new Color[size * size];
             for (int y = 0; y < size; y++)
