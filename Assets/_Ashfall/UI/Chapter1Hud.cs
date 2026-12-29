@@ -102,8 +102,8 @@ namespace Ashfall.UI
 
         private void DrawTrackerCard(Chapter1Config cfg, Chapter1State st)
         {
-            float w = 248f;
-            float h = st.AllCluesFound && !st.IsSolved ? 110f : 86f;
+            float w = 268f;
+            float h = st.AllCluesFound && !st.IsSolved ? 120f : 102f;
             Rect r = new Rect(Screen.width - w - 14f, 14f, w, h);
             GUI.Box(r, GUIContent.none, _panelStyle);
 
@@ -319,7 +319,7 @@ namespace Ashfall.UI
 
             _titleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 18,
+                fontSize = 15,
                 fontStyle = FontStyle.Bold,
                 wordWrap = true
             };

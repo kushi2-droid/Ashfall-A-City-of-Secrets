@@ -224,6 +224,21 @@ namespace Ashfall.Editor
             cam.transform.LookAt(new Vector3(120f, 18f, 675f));
             RenderToPng(cam, 1280, 720, Path.Combine(shotDir, "m10_industrial_detail.png"));
 
+            // 9. Milestone 11 closeup: GlassTower + ArtDecoOffice (windows, fire escape, water tower, spire)
+            cam.transform.position = new Vector3(155f, 24f, 96f);
+            cam.transform.LookAt(new Vector3(236f, 22f, 138f));
+            RenderToPng(cam, 1280, 720, Path.Combine(shotDir, "m11_tower_office_closeup.png"));
+
+            // 10. Milestone 11 closeup: Cafe striped awning, sconces, menu board, south shutters & flowerbox
+            cam.transform.position = new Vector3(163f, 8.2f, -6.5f);
+            cam.transform.LookAt(new Vector3(183f, 2.8f, 8.5f));
+            RenderToPng(cam, 1280, 720, Path.Combine(shotDir, "m11_cafe_closeup.png"));
+
+            // 11. Milestone 11 closeup: CornerShop + LowTownhouse hipped roofs, chimneys, stoops & striped awnings
+            cam.transform.position = new Vector3(152f, 18f, -58f);
+            cam.transform.LookAt(new Vector3(95f, 6f, -24f));
+            RenderToPng(cam, 1280, 720, Path.Combine(shotDir, "m11_townhouse_shops.png"));
+
             UnityEngine.Object.DestroyImmediate(camGo);
         }
 

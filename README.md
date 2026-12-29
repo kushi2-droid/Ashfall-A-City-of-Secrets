@@ -8,7 +8,7 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 
 ---
 
-## Current Status — Milestone 10 Complete ✅
+## Current Status — Milestone 11 Complete ✅
 
 | # | Milestone | Status |
 |---|---|---|
@@ -21,8 +21,9 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 | 7 | Custom Blender low-poly characters & baked animations | Done |
 | 8 | Chapter 1 playable (*The Last Cup* — start to "Gotcha.") | Done |
 | 9 | Full 9-district city map, connecting roads & Downtown skyline polish | Done |
-| 10 | **Coastal dusk atmosphere, ambient traffic, street props, driving cam, radar minimap & outer district upgrades** | **Done** |
-| 11 | Chapter 2 & outer district building interiors | Next |
+| 10 | Coastal dusk atmosphere, ambient traffic, street props, driving cam, radar minimap & outer district upgrades | Done |
+| 11 | **Detailed sculpted Downtown buildings (merged by material for WebGL) & Cafe polish** | **Done** |
+| 12 | Chapter 2 & outer district building interiors | Next |
 
 ---
 
@@ -81,6 +82,17 @@ Procedural coastal twilight skybox & fog, 6 zero-GC kinematic AI traffic cars lo
 |---|---|
 | ![Old Ashfall](docs/screenshots/m10_old_ashfall.png) | ![Airport Detail](docs/screenshots/m10_airport_detail.png) |
 
+### Detailed Sculpted Downtown Architecture (Milestone 11)
+Built via `BuildingMeshFactory` (merges sculpted sub-meshes by material — **253 static meshes** total for all 28 buildings, faster than the earlier greybox): individual framed windows with sills, shutters & AC condenser units across all 4 facades, glass tower porticos, balcony railings & red-beacon spires, Art-Deco dentil cornices, zig-zag steel fire escapes & stilted wooden water towers, corner shop striped awnings & brass blade signs, townhouse hipped roofs & brick chimneys, and a red/cream striped-awning Cafe with sconces, chalkboard menu board, shutters & flowerbox.
+
+| Glass Tower, Art-Deco Office, Fire Escape & Water Tower | Detailed Striped-Awning Cafe & Skyline |
+|---|---|
+| ![Tower & Office](docs/screenshots/m11_tower_office_closeup.png) | ![Cafe Detail](docs/screenshots/m11_cafe_closeup.png) |
+
+| Townhouse Hipped Roof, Chimney, Shutters & Corner Shops |
+|---|
+| ![Townhouse & Shops](docs/screenshots/m11_townhouse_shops.png) |
+
 ### City Layout Reference
 ![Ashfall City Map](docs/ashfall_map.png)
 
@@ -101,7 +113,7 @@ Generated deterministically by [`art/scripts/build_characters.py`](art/scripts/b
 | `Anim_Sprint.fbx` | 0.63 s looping athletic sprint (`25.8°` chest tilt) | — | ~183 KB |
 | `Anim_RideMoto.fbx` | 1.17 s looping seated motorcycle grip (2-bone IK) | — | ~200 KB |
 
-**WebGL Build (Milestone 10, Brotli compressed):** `14.81 MB` (`14,807,914` bytes total, `0` errors).
+**WebGL Build (Milestone 11, Brotli compressed):** `14.91 MB` (`14,907,745` bytes total, `0` errors).
 
 ---
 
