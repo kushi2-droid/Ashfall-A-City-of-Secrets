@@ -111,6 +111,7 @@ namespace Ashfall.Editor
         private static Scene AssembleScene()
         {
             AshfallCharacterAssetPipeline.EnsureAssetsConfigured();
+            AshfallBuildingAssetPipeline.EnsureAssetsConfigured();
             var layoutCfg = AssetDatabase.LoadAssetAtPath<CityLayoutConfig>("Assets/_Ashfall/Data/DefaultCityLayoutConfig.asset");
             if (layoutCfg != null)
             {

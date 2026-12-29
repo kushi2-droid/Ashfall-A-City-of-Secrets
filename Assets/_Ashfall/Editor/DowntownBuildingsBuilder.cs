@@ -132,7 +132,7 @@ namespace Ashfall.Editor
             EditorSceneManager.MarkSceneDirty(activeScene);
 
             Debug.Log(
-                $"[Ashfall] Built '{RootObjectName}' with 28 detailed Downtown buildings ({mergedMeshes} merged material meshes), plaza fountain streetscape, and detailed Cafe."
+                $"[Ashfall] Built '{RootObjectName}' with 28 custom Blender building instances ({mergedMeshes} renderers), plaza fountain streetscape, and detailed Cafe."
             );
         }
 
@@ -186,13 +186,71 @@ namespace Ashfall.Editor
                 new BuildingSpec { name = "Block_SE_Corner", centerXZ = new Vector2(170f, -152f), sizeXZ = new Vector2(46f, 34f), height = 10f, matIndex = 2, awningIndex = 0, style = ArchStyle.CornerShop },
             };
 
-            int totalMerged = 0;
-            BuildingMeshFactory factory = new BuildingMeshFactory();
+            AshfallBuildingAssetPipeline.EnsureAssetsConfigured();
+            Material[] bldgMats = AshfallBuildingAssetPipeline.LoadPaletteMaterials();
+            GameObject fbxTower = AshfallBuildingAssetPipeline.LoadArchetypePrefab("Bldg_GlassTower");
+            GameObject fbxOffice = AshfallBuildingAssetPipeline.LoadArchetypePrefab("Bldg_ArtDecoOffice");
+            GameObject fbxShop = AshfallBuildingAssetPipeline.LoadArchetypePrefab("Bldg_CornerShop");
+            GameObject fbxHouse = AshfallBuildingAssetPipeline.LoadArchetypePrefab("Bldg_LowTownhouse");
+
+            int totalPlaced = 0;
             for (int i = 0; i < specs.Count; i++)
             {
-                totalMerged += BuildDetailedBuilding(blocksRoot.transform, specs[i], pal, factory, i);
+                BuildingSpec s = specs[i];
+                GameObject src = fbxShop;
+                Vector3 nativeSize = new Vector3(30f, 13f, 24f);
+                switch (s.style)
+                {
+                    case ArchStyle.GlassTower: src = fbxTower; nativeSize = new Vector3(36f, 42f, 34f); break;
+                    case ArchStyle.ArtDecoOffice: src = fbxOffice; nativeSize = new Vector3(34f, 24f, 30f); break;
+                    case ArchStyle.CornerShop: src = fbxShop; nativeSize = new Vector3(30f, 13f, 24f); break;
+                    case ArchStyle.LowTownhouse: src = fbxHouse; nativeSize = new Vector3(30f, 9f, 24f); break;
+                }
+
+                if (src != null && bldgMats != null && bldgMats.Length >= 4)
+                {
+                    GameObject host = new GameObject(s.name);
+                    host.transform.SetParent(parent.Find("CityBlocks") ?? blocksRoot.transform, false);
+                    host.transform.localPosition = new Vector3(s.centerXZ.x, 0f, s.centerXZ.y);
+                    // Blender front (-Y) exports to Unity +Z; rotate 180 when north of plaza so storefronts face center!
+                    bool faceSouth = s.centerXZ.y >= 0f;
+                    host.transform.localRotation = Quaternion.Euler(0f, faceSouth ? 180f : 0f, 0f);
+
+                    GameObject meshInst = Object.Instantiate(src, host.transform, false);
+                    meshInst.name = "BlenderMesh";
+                    meshInst.transform.localPosition = Vector3.zero;
+                    meshInst.transform.localRotation = Quaternion.identity;
+                    meshInst.transform.localScale = new Vector3(
+                        s.sizeXZ.x / nativeSize.x,
+                        s.height / nativeSize.y,
+                        s.sizeXZ.y / nativeSize.z);
+
+                    // Pick rich varied atlas colorway per building (1 draw call per building!)
+                    int palIdx = s.style == ArchStyle.GlassTower
+                        ? (i % 2 == 0 ? 0 : 3) // slate or harbor navy towers
+                        : (s.style == ArchStyle.ArtDecoOffice
+                            ? (i % 3 == 0 ? 2 : 1) // cream limestone or terracotta offices
+                            : (i + s.matIndex) % 4);
+                    Material chosenMat = bldgMats[palIdx];
+                    foreach (MeshRenderer mr in meshInst.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        mr.sharedMaterial = chosenMat;
+                        mr.gameObject.isStatic = true;
+                        totalPlaced++;
+                    }
+                    // Single crisp BoxCollider matching exact footprint
+                    BoxCollider bc = host.AddComponent<BoxCollider>();
+                    bc.center = new Vector3(0f, s.height * 0.5f, 0f);
+                    bc.size = new Vector3(s.sizeXZ.x, s.height, s.sizeXZ.y);
+                    host.isStatic = true;
+                }
+                else
+                {
+                    BuildingMeshFactory fallback = new BuildingMeshFactory();
+                    totalPlaced += BuildDetailedBuilding(blocksRoot.transform, s, pal, fallback, i);
+                }
             }
-            return totalMerged;
+            return totalPlaced;
         }
 
         private static int BuildDetailedBuilding(

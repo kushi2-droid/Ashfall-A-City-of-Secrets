@@ -8,7 +8,7 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 
 ---
 
-## Current Status — Milestone 11 Complete ✅
+## Current Status — Milestone 12 Complete ✅
 
 | # | Milestone | Status |
 |---|---|---|
@@ -22,8 +22,9 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 | 8 | Chapter 1 playable (*The Last Cup* — start to "Gotcha.") | Done |
 | 9 | Full 9-district city map, connecting roads & Downtown skyline polish | Done |
 | 10 | Coastal dusk atmosphere, ambient traffic, street props, driving cam, radar minimap & outer district upgrades | Done |
-| 11 | **Detailed sculpted Downtown buildings (merged by material for WebGL) & Cafe polish** | **Done** |
-| 12 | Chapter 2 & outer district building interiors | Next |
+| 11 | Procedural building detail factory & Cafe exterior polish | Done |
+| 12 | **Custom Blender 5.3 building FBX kit (28 instances = 28 draw calls, 4 palette atlases)** | **Done** |
+| 13 | Chapter 2 & outer district Blender assets / interiors | Next |
 
 ---
 
@@ -93,6 +94,21 @@ Built via `BuildingMeshFactory` (merges sculpted sub-meshes by material — **25
 |---|
 | ![Townhouse & Shops](docs/screenshots/m11_townhouse_shops.png) |
 
+### Custom Blender 5.3 Building Kit (Milestone 12)
+Generated deterministically by [`art/scripts/build_buildings.py`](art/scripts/build_buildings.py) and imported via `AshfallBuildingAssetPipeline.cs`. All 28 Downtown buildings share 4 custom sculpted FBX archetypes (`278 KB` total) and 4 tiny `64×16` point-filtered palette atlases — **only 28 renderers total (1 draw call per building)**.
+
+| Blender Building Lineup | Tower & Art-Deco Close-Up | Shops & Townhouse Close-Up |
+|---|---|---|
+| ![Blender Buildings Lineup](art/renders/buildings_lineup.png) | ![Blender Tower Close-Up](art/renders/buildings_tower_office_closeup.png) | ![Blender Shops Close-Up](art/renders/buildings_shop_townhouse_closeup.png) |
+
+| In-Engine Unity — Dusk Skyline (28 Blender Instances) | In-Engine Unity — Driving View & Cafe |
+|---|---|
+| ![M12 Skyline](docs/screenshots/m12_blender_skyline.png) | ![M12 Driving](docs/screenshots/m12_blender_driving.png) |
+
+| In-Engine Unity — Towers, Offices & Water Tanks | In-Engine Unity — Townhouse, Shutters & Shops |
+|---|---|
+| ![M12 Tower Office](docs/screenshots/m12_blender_tower_office.png) | ![M12 Townhouse](docs/screenshots/m12_blender_townhouse.png) |
+
 ### City Layout Reference
 ![Ashfall City Map](docs/ashfall_map.png)
 
@@ -113,7 +129,7 @@ Generated deterministically by [`art/scripts/build_characters.py`](art/scripts/b
 | `Anim_Sprint.fbx` | 0.63 s looping athletic sprint (`25.8°` chest tilt) | — | ~183 KB |
 | `Anim_RideMoto.fbx` | 1.17 s looping seated motorcycle grip (2-bone IK) | — | ~200 KB |
 
-**WebGL Build (Milestone 11, Brotli compressed):** `14.91 MB` (`14,907,745` bytes total, `0` errors).
+**WebGL Build (Milestone 12, Brotli compressed):** `14.85 MB` (`14,852,975` bytes total, `0` errors, `2` warnings — smaller & faster than procedural meshes).
 
 ---
 
