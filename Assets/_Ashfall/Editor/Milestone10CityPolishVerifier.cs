@@ -45,7 +45,8 @@ namespace Ashfall.Editor
             int downtownBlocks = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Ashfall_DowntownBuildings")?.transform.Find("CityBlocks")?.childCount ?? 0;
             bool hasMinimap = UnityEngine.Object.FindFirstObjectByType<MinimapHud>() != null;
 
-            Debug.Log($"[M10] DowntownBlocks={downtownBlocks}/28, Traffic={trafficCount}, StreetProps={propCount}, OuterDetailRenderers={outerDetailRenderers}, Minimap={hasMinimap}, Fog={RenderSettings.fog}");
+            int infillCount = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Ashfall_CityInfill")?.GetComponentsInChildren<MeshRenderer>(true).Length ?? 0;
+            Debug.Log($"[M10] DowntownBlocks={downtownBlocks}/28, Traffic={trafficCount}, StreetProps={propCount}, OuterDetailRenderers={outerDetailRenderers}, InfillProps={infillCount}, Minimap={hasMinimap}, Fog={RenderSettings.fog}");
             if (downtownBlocks != 28 || trafficCount < 6 || propCount < 20 || outerDetailRenderers < 60 || !hasMinimap)
             {
                 Debug.LogError("[M10 FAIL] Missing expected Milestone 10 city elements!");
@@ -112,6 +113,7 @@ namespace Ashfall.Editor
         {
             AshfallCharacterAssetPipeline.EnsureAssetsConfigured();
             AshfallBuildingAssetPipeline.EnsureAssetsConfigured();
+            AshfallPropAssetPipeline.EnsureAssetsConfigured();
             var layoutCfg = AssetDatabase.LoadAssetAtPath<CityLayoutConfig>("Assets/_Ashfall/Data/DefaultCityLayoutConfig.asset");
             if (layoutCfg != null)
             {
@@ -126,6 +128,7 @@ namespace Ashfall.Editor
             DowntownBuildingsBuilder.BuildDowntownBuildings();
             CityMapExpansionBuilder.BuildFullCityMap();
             OuterDistrictDetailBuilder.BuildOuterDetails();
+            CityInfillBuilder.BuildCityInfill();
             StreetPropsBuilder.BuildStreetProps();
             TrafficBuilder.BuildTraffic();
             NpcSpawnerBuilder.BuildDowntownNpcs();
@@ -239,6 +242,16 @@ namespace Ashfall.Editor
             cam.transform.position = new Vector3(152f, 18f, -58f);
             cam.transform.LookAt(new Vector3(95f, 6f, -24f));
             RenderToPng(cam, 1280, 720, Path.Combine(shotDir, "m11_townhouse_shops.png"));
+
+            // 12. Milestone 13 closeup: Downtown tea stall, mini-shop, garage, trees & lamps filling lot gaps
+            cam.transform.position = new Vector3(135f, 36f, 128f);
+            cam.transform.LookAt(new Vector3(95f, 3f, 178f));
+            RenderToPng(cam, 1280, 720, Path.Combine(shotDir, "m13_downtown_infill.png"));
+
+            // 13. Milestone 13 overview: Filled inter-district highway corridors (groves, rest stops, lamps)
+            cam.transform.position = new Vector3(540f, 165f, -310f);
+            cam.transform.LookAt(new Vector3(340f, 10f, 65f));
+            RenderToPng(cam, 1280, 720, Path.Combine(shotDir, "m13_highway_infill.png"));
 
             UnityEngine.Object.DestroyImmediate(camGo);
         }

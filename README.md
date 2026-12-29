@@ -8,7 +8,7 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 
 ---
 
-## Current Status — Milestone 12 Complete ✅
+## Current Status — Milestone 13 Complete ✅
 
 | # | Milestone | Status |
 |---|---|---|
@@ -23,8 +23,9 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 | 9 | Full 9-district city map, connecting roads & Downtown skyline polish | Done |
 | 10 | Coastal dusk atmosphere, ambient traffic, street props, driving cam, radar minimap & outer district upgrades | Done |
 | 11 | Procedural building detail factory & Cafe exterior polish | Done |
-| 12 | **Custom Blender 5.3 building FBX kit (28 instances = 28 draw calls, 4 palette atlases)** | **Done** |
-| 13 | Chapter 2 & outer district Blender assets / interiors | Next |
+| 12 | Custom Blender 5.3 building FBX kit (28 instances = 28 draw calls, 4 palette atlases) | Done |
+| 13 | **Blender infill prop kit: tea stalls, garages, mini-shops, trees & curved streetlamps** | **Done** |
+| 14 | Chapter 2 & outer district Blender assets / interiors | Next |
 
 ---
 
@@ -109,6 +110,17 @@ Generated deterministically by [`art/scripts/build_buildings.py`](art/scripts/bu
 |---|---|
 | ![M12 Tower Office](docs/screenshots/m12_blender_tower_office.png) | ![M12 Townhouse](docs/screenshots/m12_blender_townhouse.png) |
 
+### City Infill Props — Tea Stalls, Garages, Mini-Shops, Trees & Lamps (Milestone 13)
+Generated in Blender 5.3 by [`art/scripts/build_infill_props.py`](art/scripts/build_infill_props.py) (`107 KB` total, **1 shared `64×16` palette atlas**) and placed across Downtown lots, Old Ashfall, Residential yards, and inter-district highway corridors via `CityInfillBuilder.cs` with strict mathematical road & Cafe-forecourt clearance.
+
+| Blender Infill Prop Lineup | Downtown Corner Mini-Shop & Buildings |
+|---|---|
+| ![Infill Lineup](art/renders/infill_props_lineup.png) | ![Downtown Infill](docs/screenshots/m13_downtown_infill.png) |
+
+| Filled Downtown Skyline | Old Ashfall Stalls, Garage & Trees | Inter-District Groves & Lamps |
+|---|---|---|
+| ![Filled Skyline](docs/screenshots/m13_skyline_filled.png) | ![Old Ashfall Filled](docs/screenshots/m13_old_ashfall_filled.png) | ![Highway Infill](docs/screenshots/m13_highway_infill.png) |
+
 ### City Layout Reference
 ![Ashfall City Map](docs/ashfall_map.png)
 
@@ -129,7 +141,7 @@ Generated deterministically by [`art/scripts/build_characters.py`](art/scripts/b
 | `Anim_Sprint.fbx` | 0.63 s looping athletic sprint (`25.8°` chest tilt) | — | ~183 KB |
 | `Anim_RideMoto.fbx` | 1.17 s looping seated motorcycle grip (2-bone IK) | — | ~200 KB |
 
-**WebGL Build (Milestone 12, Brotli compressed):** `14.85 MB` (`14,852,975` bytes total, `0` errors, `2` warnings — smaller & faster than procedural meshes).
+**WebGL Build (Milestone 13, Brotli compressed):** `14.86 MB` (`14,864,287` bytes total — only `+11 KB` for 200+ infill props, `0` errors, `2` warnings).
 
 ---
 
