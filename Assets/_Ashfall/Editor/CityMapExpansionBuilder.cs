@@ -343,10 +343,17 @@ namespace Ashfall.Editor
             Box(g, "BeachKiosk_1", new Vector3(-16f, 2.2f, 120f), new Vector3(10f, 4.4f, 16f), white);
             Box(g, "BeachKiosk_2", new Vector3(-16f, 2.2f, -110f), new Vector3(10f, 4.4f, 16f), white);
             Material[] umb = { red, yellow, blue };
+            Mesh coneMesh = BuildConeMesh(4.6f, 2.2f, 8);
+            SaveMesh(coneMesh, "BeachUmbrellaCone");
             for (int i = 0; i < 10; i++)
             {
                 float z = -220f + i * 48f;
-                Cyl(g, $"Umbrella_{i}", new Vector3(18f + (i % 2) * 14f, 3.2f, z), 4.2f, 1.2f, umb[i % umb.Length], false);
+                GameObject canopy = new GameObject($"Umbrella_{i}");
+                canopy.transform.SetParent(g, false);
+                canopy.transform.localPosition = new Vector3(18f + (i % 2) * 14f, 2.8f, z);
+                canopy.AddComponent<MeshFilter>().sharedMesh = coneMesh;
+                canopy.AddComponent<MeshRenderer>().sharedMaterial = umb[i % umb.Length];
+                canopy.isStatic = true;
             }
 
             // 2 Moored low-poly sailboats offshore
@@ -679,6 +686,30 @@ namespace Ashfall.Editor
         private static void SaveMesh(Mesh mesh, string name)
         {
             AssetDatabase.CreateAsset(mesh, $"{GeneratedFolder}/Mesh_{name}.asset");
+        }
+
+        private static Mesh BuildConeMesh(float radius, float height, int sides)
+        {
+            var verts = new Vector3[sides + 2];
+            var tris = new int[sides * 3];
+            verts[0] = new Vector3(0f, height, 0f); // apex
+            for (int i = 0; i < sides; i++)
+            {
+                float a = (i / (float)sides) * Mathf.PI * 2f;
+                verts[i + 1] = new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius);
+            }
+            verts[sides + 1] = Vector3.zero;
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                tris[i * 3] = 0;
+                tris[i * 3 + 1] = next + 1;
+                tris[i * 3 + 2] = i + 1;
+            }
+            Mesh m = new Mesh { name = "ConeMesh", vertices = verts, triangles = tris };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
         }
 
         private static bool HasRoot(Scene scene, string rootName)

@@ -102,8 +102,8 @@ namespace Ashfall.UI
 
         private void DrawTrackerCard(Chapter1Config cfg, Chapter1State st)
         {
-            float w = 276f;
-            float h = st.AllCluesFound && !st.IsSolved ? 114f : 92f;
+            float w = 248f;
+            float h = st.AllCluesFound && !st.IsSolved ? 110f : 86f;
             Rect r = new Rect(Screen.width - w - 14f, 14f, w, h);
             GUI.Box(r, GUIContent.none, _panelStyle);
 

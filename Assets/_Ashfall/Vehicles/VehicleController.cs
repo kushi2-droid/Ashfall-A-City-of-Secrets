@@ -1,3 +1,4 @@
+using Ashfall.CameraRig;
 using Ashfall.Data;
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM
@@ -19,11 +20,16 @@ namespace Ashfall.Vehicles
         [SerializeField] private Transform[] wheelTransforms;
         [SerializeField] private float wheelRadius = 0.36f;
         [SerializeField] private Vector2 worldHalfExtentsXZ = new Vector2(1285f, 850f);
+        [SerializeField] private GameObject[] headlightBeams;
+        [SerializeField] private GameObject[] brakeGlowObjects;
 
         private Rigidbody _rb;
+        private HighAngledFollowCamera _followCamera;
         private float _forwardSpeed;
         private float _currentLean;
+        private float _currentPitch;
         private bool _isOccupied;
+        private bool _isBraking;
 
         public VehicleConfig Config => config;
         public bool IsOccupied => _isOccupied;
@@ -37,18 +43,28 @@ namespace Ashfall.Vehicles
             Transform visual,
             Transform[] wheels,
             float radius,
-            GameObject rider = null)
+            GameObject rider = null,
+            GameObject[] beams = null,
+            GameObject[] brakeGlows = null)
         {
             config = vehicleConfig;
             visualRoot = visual;
             wheelTransforms = wheels;
             wheelRadius = Mathf.Max(0.1f, radius);
             riderVisual = rider;
+            headlightBeams = beams;
+            brakeGlowObjects = brakeGlows;
             if (riderVisual != null)
             {
                 riderVisual.SetActive(false);
             }
+            SetLightsActive(false, false);
             ApplyPhysicsSettings();
+        }
+
+        public void SetFollowCamera(HighAngledFollowCamera cam)
+        {
+            _followCamera = cam;
         }
 
         public void SetOccupied(bool occupied)
@@ -58,9 +74,11 @@ namespace Ashfall.Vehicles
             {
                 riderVisual.SetActive(occupied);
             }
+            SetLightsActive(occupied, false);
             if (!occupied)
             {
                 _forwardSpeed = 0f;
+                _currentPitch = 0f;
                 if (_rb != null)
                 {
                     _rb.linearVelocity = new Vector3(0f, _rb.linearVelocity.y, 0f);
@@ -156,9 +174,16 @@ namespace Ashfall.Vehicles
                 _forwardSpeed = 0f;
             }
 
-            // Lean visual body into turns (motorcycles only) and spin wheels.
-            float targetLean = config.isMotorcycle ? -steer * config.maxLeanAngleDeg * speedFactor : 0f;
+            // Lean visual body into turns + subtle accel/brake pitch feel, and spin wheels.
+            _isBraking = brake || (throttle < -0.05f && _forwardSpeed > 0.4f);
+            SetLightsActive(_isOccupied, _isOccupied && (_isBraking || throttle < -0.05f));
+
+            float targetLean = config.isMotorcycle
+                ? -steer * config.maxLeanAngleDeg * speedFactor
+                : -steer * 3.2f * speedFactor;
+            float targetPitch = brake ? 2.4f : (throttle > 0.1f ? -1.4f : (throttle < -0.1f ? 1.2f : 0f));
             _currentLean = Mathf.MoveTowards(_currentLean, targetLean, 140f * dt);
+            _currentPitch = Mathf.MoveTowards(_currentPitch, targetPitch, 18f * dt);
             ApplyVisualTilt();
             SpinWheels(dt);
         }
@@ -174,6 +199,7 @@ namespace Ashfall.Vehicles
             Vector3 n = collision.GetContact(0).normal;
             if (Mathf.Abs(n.y) < 0.5f)
             {
+                float impactSpeed = Mathf.Abs(_forwardSpeed);
                 float headOn = Vector3.Dot(transform.forward, -n);
                 if (headOn > 0.35f)
                 {
@@ -182,6 +208,10 @@ namespace Ashfall.Vehicles
                 else
                 {
                     _forwardSpeed *= 0.65f;
+                }
+                if (_isOccupied && _followCamera != null && impactSpeed > 3.5f)
+                {
+                    _followCamera.AddShake(Mathf.Clamp01(impactSpeed / 18f) * 0.55f);
                 }
             }
         }
@@ -248,7 +278,31 @@ namespace Ashfall.Vehicles
         {
             if (visualRoot != null)
             {
-                visualRoot.localRotation = Quaternion.Euler(0f, 0f, _currentLean);
+                visualRoot.localRotation = Quaternion.Euler(_currentPitch, 0f, _currentLean);
+            }
+        }
+
+        private void SetLightsActive(bool beamsOn, bool brakesOn)
+        {
+            if (headlightBeams != null)
+            {
+                for (int i = 0; i < headlightBeams.Length; i++)
+                {
+                    if (headlightBeams[i] != null && headlightBeams[i].activeSelf != beamsOn)
+                    {
+                        headlightBeams[i].SetActive(beamsOn);
+                    }
+                }
+            }
+            if (brakeGlowObjects != null)
+            {
+                for (int i = 0; i < brakeGlowObjects.Length; i++)
+                {
+                    if (brakeGlowObjects[i] != null && brakeGlowObjects[i].activeSelf != brakesOn)
+                    {
+                        brakeGlowObjects[i].SetActive(brakesOn);
+                    }
+                }
             }
         }
 

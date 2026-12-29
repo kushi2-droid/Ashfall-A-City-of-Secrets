@@ -77,8 +77,9 @@ namespace Ashfall.Vehicles
 
             if (followCamera != null)
             {
-                float dist = vehicle.Config != null ? vehicle.Config.cameraDistance : 34f;
-                followCamera.SetFollowTarget(vehicle.transform, dist);
+                vehicle.SetFollowCamera(followCamera);
+                float dist = vehicle.Config != null ? Mathf.Min(vehicle.Config.cameraDistance, 22f) : 20f;
+                followCamera.SetVehicleMode(true, vehicle.transform, dist);
             }
         }
 
@@ -104,7 +105,7 @@ namespace Ashfall.Vehicles
 
             if (followCamera != null)
             {
-                followCamera.SetFollowTarget(player.transform, null);
+                followCamera.SetVehicleMode(false, player.transform, null);
             }
         }
 

@@ -47,11 +47,13 @@ namespace Ashfall.Editor
 
             Material tireMat = CreateLitMaterial("TireRubber", new Color32(28, 30, 34, 255), 0.12f);
             Material headlightMat = CreateUnlitMaterial("Headlight", new Color32(255, 246, 204, 255));
-            Material taillightMat = CreateUnlitMaterial("Taillight", new Color32(218, 48, 42, 255));
+            Material taillightMat = CreateUnlitMaterial("Taillight", new Color32(180, 38, 34, 255));
+            Material brakeGlowMat = CreateUnlitMaterial("BrakeGlow", new Color32(255, 64, 48, 255));
+            Material beamMat = CreateTransparentUnlitMaterial("HeadlightBeam", new Color(1f, 0.94f, 0.72f, 0.12f));
 
             // Parked neatly in the east lane of South Avenue right next to the Cafe forecourt & Arjun's spawn.
-            VehicleController sedan = BuildSedan(root.transform, new Vector3(158.6f, 0.38f, 2.0f), sedanConfig, tireMat, headlightMat, taillightMat);
-            VehicleController moto = BuildMotorcycle(root.transform, new Vector3(158.6f, 0.38f, -6.5f), motoConfig, tireMat, headlightMat, taillightMat);
+            VehicleController sedan = BuildSedan(root.transform, new Vector3(158.6f, 0.38f, 2.0f), sedanConfig, tireMat, headlightMat, taillightMat, brakeGlowMat, beamMat);
+            VehicleController moto = BuildMotorcycle(root.transform, new Vector3(158.6f, 0.38f, -6.5f), motoConfig, tireMat, headlightMat, taillightMat, brakeGlowMat, beamMat);
 
             WireIntoPlayerRig(activeScene, new[] { sedan, moto });
 
@@ -64,7 +66,8 @@ namespace Ashfall.Editor
 
         private static VehicleController BuildSedan(
             Transform parent, Vector3 pos, VehicleConfig config,
-            Material tireMat, Material headlightMat, Material taillightMat)
+            Material tireMat, Material headlightMat, Material taillightMat,
+            Material brakeGlowMat, Material beamMat)
         {
             GameObject go = new GameObject("Vehicle_Sedan");
             go.transform.SetParent(parent, false);
@@ -111,14 +114,19 @@ namespace Ashfall.Editor
             AddWheelSkid(go, new Vector3(0f, wheelR,  1.34f), wheelR);
             AddWheelSkid(go, new Vector3(0f, wheelR, -1.34f), wheelR);
 
+            // Keep crisp emissive headlight lenses & bright crimson brake-light glow (no blocky ground rectangles!)
+            GameObject brakeL = CreateDecorBoxRet(visual.transform, "BrakeGlow_L", new Vector3(-0.66f, 0.68f, -2.26f), new Vector3(0.46f, 0.24f, 0.06f), brakeGlowMat);
+            GameObject brakeR = CreateDecorBoxRet(visual.transform, "BrakeGlow_R", new Vector3(0.66f, 0.68f, -2.26f), new Vector3(0.46f, 0.24f, 0.06f), brakeGlowMat);
+
             VehicleController ctrl = go.AddComponent<VehicleController>();
-            ctrl.Configure(config, visual.transform, wheels, wheelR);
+            ctrl.Configure(config, visual.transform, wheels, wheelR, null, null, new[] { brakeL, brakeR });
             return ctrl;
         }
 
         private static VehicleController BuildMotorcycle(
             Transform parent, Vector3 pos, VehicleConfig config,
-            Material tireMat, Material headlightMat, Material taillightMat)
+            Material tireMat, Material headlightMat, Material taillightMat,
+            Material brakeGlowMat, Material beamMat)
         {
             GameObject go = new GameObject("Vehicle_Motorcycle");
             go.transform.SetParent(parent, false);
@@ -165,8 +173,10 @@ namespace Ashfall.Editor
             AddWheelSkid(go, new Vector3(0f, wheelR,  0.84f), wheelR);
             AddWheelSkid(go, new Vector3(0f, wheelR, -0.82f), wheelR);
 
+            GameObject motoBrake = CreateDecorBoxRet(visual.transform, "BrakeGlow_R", new Vector3(0f, 0.86f, -0.92f), new Vector3(0.32f, 0.20f, 0.06f), brakeGlowMat);
+
             VehicleController ctrl = go.AddComponent<VehicleController>();
-            ctrl.Configure(config, visual.transform, wheels, wheelR, rider);
+            ctrl.Configure(config, visual.transform, wheels, wheelR, rider, null, new[] { motoBrake });
             return ctrl;
         }
 
@@ -209,6 +219,11 @@ namespace Ashfall.Editor
 
         private static void CreateDecorBox(Transform parent, string name, Vector3 localPos, Vector3 scale, Material mat)
         {
+            CreateDecorBoxRet(parent, name, localPos, scale, mat);
+        }
+
+        private static GameObject CreateDecorBoxRet(Transform parent, string name, Vector3 localPos, Vector3 scale, Material mat)
+        {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
             Object.DestroyImmediate(go.GetComponent<Collider>());
@@ -216,6 +231,43 @@ namespace Ashfall.Editor
             go.transform.localPosition = localPos;
             go.transform.localScale = scale;
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            return go;
+        }
+
+        private static GameObject CreateGroundBeam(Transform parent, string name, Vector3 localPos, Vector3 scale, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = scale;
+            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return go;
+        }
+
+        private static Material CreateTransparentUnlitMaterial(string name, Color color)
+        {
+            Shader shader = GraphicsSettings.currentRenderPipeline != null
+                ? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard")
+                : Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
+            Material mat = new Material(shader) { name = $"Mat_{name}" };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            if (mat.HasProperty("_Surface"))
+            {
+                mat.SetFloat("_Surface", 1f);
+                mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.renderQueue = (int)RenderQueue.Transparent;
+            }
+            AssetDatabase.CreateAsset(mat, $"{GeneratedFolder}/Mat_{name}.mat");
+            return mat;
         }
 
         private static Transform CreateWheel(Transform parent, string name, Vector3 localPos, float radius, float width, Material mat)

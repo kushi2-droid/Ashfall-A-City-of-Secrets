@@ -8,7 +8,7 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 
 ---
 
-## Current Status — Milestone 9 Complete ✅
+## Current Status — Milestone 10 Complete ✅
 
 | # | Milestone | Status |
 |---|---|---|
@@ -20,8 +20,9 @@ Investigate linked crimes across **Ashfall**, a coastal city with nine districts
 | 6 | Drivable Sedan & Street Motorcycle with collisions | Done |
 | 7 | Custom Blender low-poly characters & baked animations | Done |
 | 8 | Chapter 1 playable (*The Last Cup* — start to "Gotcha.") | Done |
-| 9 | **Full 9-district city map, connecting roads & Downtown skyline polish** | **Done** |
-| 10 | Chapter 2 & outer district building interiors | Next |
+| 9 | Full 9-district city map, connecting roads & Downtown skyline polish | Done |
+| 10 | **Coastal dusk atmosphere, ambient traffic, street props, driving cam, radar minimap & outer district upgrades** | **Done** |
+| 11 | Chapter 2 & outer district building interiors | Next |
 
 ---
 
@@ -65,6 +66,21 @@ All 28 Downtown buildings redesigned across 4 stylized low-poly archetypes (`Gla
 |---|
 | ![Full City Map](docs/screenshots/m9_topdown_full_map.png) |
 
+### Living Coastal Dusk City, Driving Polish & Outer District Pass (Milestone 10)
+Procedural coastal twilight skybox & fog, 6 zero-GC kinematic AI traffic cars looping Downtown with obstacle yield & brake lights, 46 grounded street props (bus stops, benches, trash bins, bollards, kiosks, lamp glow pools), dynamic driving-follow camera with building-collision `SphereCast` avoidance & collision shake, zero-camera-pass bottom-left radar minimap with active Ch1 objective routing, and 216 detail meshes upgrading all 8 outer districts.
+
+| Dusk Downtown Skyline | Driving Follow View & Roundabout Life |
+|---|---|
+| ![Dusk Skyline](docs/screenshots/m10_dusk_skyline.png) | ![Driving View](docs/screenshots/m10_driving_view.png) |
+
+| Beach Pier, Lifeguard Tower & Cone Umbrellas | Industrial Factories, Gate Arch & Loading Apron |
+|---|---|
+| ![Beach Detail](docs/screenshots/m10_beach_detail.png) | ![Industrial Detail](docs/screenshots/m10_industrial_detail.png) |
+
+| Old Ashfall Historic Square & Obelisk | Airport Terminal, Jet Bridges & Runway Lights |
+|---|---|
+| ![Old Ashfall](docs/screenshots/m10_old_ashfall.png) | ![Airport Detail](docs/screenshots/m10_airport_detail.png) |
+
 ### City Layout Reference
 ![Ashfall City Map](docs/ashfall_map.png)
 
@@ -85,7 +101,7 @@ Generated deterministically by [`art/scripts/build_characters.py`](art/scripts/b
 | `Anim_Sprint.fbx` | 0.63 s looping athletic sprint (`25.8°` chest tilt) | — | ~183 KB |
 | `Anim_RideMoto.fbx` | 1.17 s looping seated motorcycle grip (2-bone IK) | — | ~200 KB |
 
-**WebGL Build (Milestone 9, Brotli compressed):** `14.73 MB` (`14,733,678` bytes total, `0` errors).
+**WebGL Build (Milestone 10, Brotli compressed):** `14.81 MB` (`14,807,914` bytes total, `0` errors).
 
 ---
 
